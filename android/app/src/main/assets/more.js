@@ -11,7 +11,7 @@ let tagged = null, taggedFrom = null;
 function tagSets() {
   if (taggedFrom !== data?.warnings) {
     taggedFrom = data?.warnings;
-    tagged = Object.fromEntries(["third", "tenth", "avoid", "next", "weak"].map((k) => [k, new Set(taggedFrom?.[k] ?? [])]));
+    tagged = Object.fromEntries(["fall", "third", "tenth", "avoid", "next", "weak"].map((k) => [k, new Set(taggedFrom?.[k] ?? [])]));
   }
   return tagged;
 }
@@ -19,6 +19,7 @@ function tagSets() {
 function tags(s) {
   const x = tagSets(), out = [];
   if (!x) return out;
+  if (x.fall.has(s)) out.push([t("don't buy: may fall hard"), t("Among the 20 shares likeliest to lock at the lower limit or fall 10% on the next trading day. In past tests 22 in 100 did, against 1 in 100 of all shares.")]);
   if (x.weak.has(s) && data.warnings.weakDay === day(Date.now())) out.push([t("expected to fall"), t("On this morning's list of shares the model expects to fall today.")]);
   if (x.next.has(s)) out.push([t("may fall hard"), t("Among the 20 shares rated likeliest to fall 8% or more on the next trading day.")]);
   if (x.tenth.has(s)) out.push([t("high crash risk"), t("In the riskiest tenth for a 15% fall within five days.")]);

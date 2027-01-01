@@ -116,6 +116,9 @@ const rated = await run(["-u", "-W", "ignore", "-m", "quant.morning", "refresh"]
 const written = /crash risk written for [^:]+/.exec(rated.out)?.[0];
 const missed = rated.out.split(/\r?\n/).filter((l) => l.includes(": not updated")).map((l) => l.slice(0, 80)).join("; ");
 steps.push({ name: "Risk ratings", ok: rated.code === 0 && !!written, detail: (rated.code === 0 && written) || missed || lastLine(rated.out) });
+progress("big-move lists");
+const moves = await run(["-u", "-W", "ignore", "-m", "quant.bigmoves", "--today"], process.platform === "win32" ? "python" : "python3", { PYTHONPATH: path.resolve("research_py"), PYTHONIOENCODING: "utf-8" });
+steps.push({ name: "Big-move lists", ok: moves.code === 0, detail: /big-move lists .*/.exec(moves.out)?.[0].slice(0, 120) ?? lastLine(moves.out) });
 progress("opening list");
 const opening = await run(["-u", "-W", "ignore", "-m", "quant.opening"], process.platform === "win32" ? "python" : "python3", { PYTHONPATH: path.resolve("research_py"), PYTHONIOENCODING: "utf-8" });
 steps.push({ name: "Opening list", ok: opening.code === 0, detail: lastLine(opening.out) });

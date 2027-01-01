@@ -235,6 +235,8 @@ begin
   fill := round(px * (1 + dir * 0.0005), 2);
   qty := floor(st.per_trade / fill);
   take := st.active and m.id is not null and score > 0 and qty >= 1
+    -- not chased: buying a share already 6% up lost 0.4 to 0.8% a trade in tests, surge or no surge
+    and not (dir = 1 and move >= 6)
     and (select count(*) from bot_trades where taken and exit is null) < 10
     and (select count(*) from bot_trades where taken and day = today) < 15
     and (select coalesce(sum(coalesce(pnl, bot_trades.qty * side * (last - entry))), 0) from bot_trades where taken and day = today) > -st.day_loss

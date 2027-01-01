@@ -100,7 +100,11 @@ export function modelWarnings() {
   // this morning's list of shares expected to fall, kept by the morning job: one row a share, day first
   const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
   const weak = [...new Set(text("state/morning_record.csv").split(/\r?\n/).map((l) => l.split(",")).filter((r) => r[0] === today).map((r) => r[3]!))];
-  return { asOf: crash.asOf, third: crash.third ?? [], tenth: crash.tenth ?? [], avoid: crash.avoid ?? [], next: crash.next ?? [], weak, weakDay: today };
+  // shares the big-move model says to leave alone; a list more than five days old says nothing about tomorrow
+  let moves: { asOf?: string; down?: { symbol: string }[] } = {};
+  try { moves = JSON.parse(text("signals/bigmoves.json")); } catch { /* not worked out yet */ }
+  const fall = moves.asOf && Date.now() - Date.parse(moves.asOf) < 5 * 86400_000 ? (moves.down ?? []).map((r) => r.symbol) : [];
+  return { fall, asOf: crash.asOf, third: crash.third ?? [], tenth: crash.tenth ?? [], avoid: crash.avoid ?? [], next: crash.next ?? [], weak, weakDay: today };
 }
 
 /** How the likely-risers list has done on the days it could be checked, beside every share that traded much. */

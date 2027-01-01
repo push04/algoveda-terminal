@@ -4,11 +4,12 @@
 
 Each year 2023-2026 is scored by a model that saw only earlier years. A list is made from one evening's data and
 judged on the next day, and on what a buyer at that next open would have got: a share locked at its upper limit from
-the open cannot be bought. Writes signals/bigmoves.json.
+the open cannot be bought. Writes signals/bigmoves.json. With --today only tonight's lists are made (the evening job).
 """
 from __future__ import annotations
 
 import json
+import sys
 import warnings
 from pathlib import Path
 
@@ -105,6 +106,17 @@ def main():
     now, last = liquid[liquid.t == liquid.t.max()], liquid.t.max()
     x = liquid[liquid.n_ret.notna()]
     out = {"asOf": str(last.date())}
+    # the exchange's files spell & and - as _ here; the lists are written with the real symbols
+    real = {"".join(c if c.isalnum() else "_" for c in k): k for k in json.loads(Path("state/names.json").read_text(encoding="utf-8"))}
+    listed = lambda m: [{"symbol": real.get(a.s, a.s), "chance": round(float(a.p * 100), 1), "close": round(float(a.c), 2)}
+                        for a in now.assign(p=m.predict_proba(now[FEATURES])[:, 1]).sort_values("p", ascending=False).head(20).itertuples()]
+    if "--today" in sys.argv:
+        stored = Path("signals/bigmoves.json")
+        out["tests"] = json.loads(stored.read_text()).get("tests", {}) if stored.exists() else {}
+        for key, (_, target) in TARGETS.items():
+            out[key] = listed(fit(x.iloc[::2], target(x.iloc[::2])))
+        stored.write_text(json.dumps(out, indent=1))
+        return print(f"big-move lists after {last:%d %b}: may fall hard " + ", ".join(r["symbol"] for r in out["down"][:8]))
 
     print(f"=== how often, shares trading Rs 1 crore a day, per day ({x.t.min():%Y} to {x.t.max():%b %Y})")
     per = x.groupby("t").agg(n=("s", "size"), uc=("uc", "sum"), lc=("lc", "sum"), up15=("ret", lambda r: (r >= 15).sum()))
@@ -150,8 +162,7 @@ def main():
 
         # tonight's list, from everything with a known result
         m = fit(x.iloc[::2], target(x.iloc[::2]))
-        p = now.assign(p=m.predict_proba(now[FEATURES])[:, 1]).sort_values("p", ascending=False).head(20)
-        out[key] = [{"symbol": a.s, "chance": round(float(a.p * 100), 1), "close": round(float(a.c), 2)} for a in p.itertuples()]
+        out[key] = listed(m)
         if key == "up":
             gain = pd.Series(m.booster_.feature_importance("gain"), FEATURES).sort_values(ascending=False)
             print("      what it leans on:", ", ".join(f"{k} {v / gain.sum() * 100:.0f}%" for k, v in gain.head(8).items()))

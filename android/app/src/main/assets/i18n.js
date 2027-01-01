@@ -275,6 +275,8 @@ const HI = {
   "Those passed over would so far have averaged {0}.": "छोड़े गए संकेतों का औसत अब तक {0} रहता।",
   "It buys or sells only when it expects a gain after costs, and learns each evening from every signal.": "ख़र्च के बाद कमाई की उम्मीद हो तभी सौदा करता है, और हर शाम हर संकेत से सीखता है।",
   "Pretend money; no order goes to a broker. At most {0} a trade, and no new trades after losing {1} in a day. In tests on past days it did not earn: watch it before trusting it.": "नक़ली पैसा; कोई ऑर्डर ब्रोकर को नहीं जाता। हर सौदा ज़्यादा से ज़्यादा {0} का, और एक दिन में {1} घाटे के बाद नया सौदा नहीं। पुराने दिनों की जाँच में कमाई नहीं हुई: भरोसा करने से पहले देखें।",
+  "don't buy: may fall hard": "न ख़रीदें: तेज़ गिर सकता है",
+  "Among the 20 shares likeliest to lock at the lower limit or fall 10% on the next trading day. In past tests 22 in 100 did, against 1 in 100 of all shares.": "अगले कारोबारी दिन निचली सीमा पर अटकने या 10% गिरने की सबसे ज़्यादा आशंका वाले 20 शेयरों में। पुरानी जाँच में 100 में 22 के साथ ऐसा हुआ, जबकि सभी शेयरों में 100 में 1 के साथ।",
 };
 // what the database answers with
 const SAID = [

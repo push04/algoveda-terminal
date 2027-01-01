@@ -41,6 +41,9 @@ def todays_lists() -> list[dict]:
         out.append({"list": "rise", "asOf": movers["asOf"], "symbols": [p["symbol"] for p in movers["picks"]][:20]})
     if crash:
         out += [{"list": name, "asOf": crash["asOf"], "symbols": crash.get(key, [])} for name, key in (("may fall fast", "next"), ("riskiest third", "third"))]
+    moves = read("signals/bigmoves.json")
+    if moves:
+        out += [{"list": name, "asOf": moves["asOf"], "symbols": [r["symbol"] for r in moves[key]]} for name, key in (("big rise", "up"), ("big fall", "down"))]
     return [x for x in out if x["symbols"]]
 
 
