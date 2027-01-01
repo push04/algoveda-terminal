@@ -19,6 +19,7 @@ const SECTIONS = [
   { label: "Overview", icon: I.today, pages: ["home"] },
   { label: "Portfolio & orders", icon: I.wallet, pages: ["paper", "portfolio"] },
   { label: "Terminal", icon: I.results, pages: ["terminal"] },
+  { label: "Ask Gemini", icon: I.brain, pages: ["desk"] },
   { label: "News & filings", icon: I.data, pages: ["news"] },
   { label: "Stock ideas", icon: I.today, pages: ["today", "leaders", "risky"] },
   { label: "Track record", icon: I.results, pages: ["results", "learning"] },
@@ -241,6 +242,7 @@ document.addEventListener("mouseover", (e) => {
     ${fe ? stat(I.today, "Days that reached +1%", num(fe.daysOver1Pct, 0) + "%", `Days that reached +2%: ${num(fe.daysOver2Pct, 0)}%`) : ""}
     ${fe ? stat(I.warn, "Worst day so far", `<span class="neg">${pct(fe.worstPct, 1)}</span>`, `Deepest drop from a peak ${num(fe.maxDrawdownPct, 0)}%`) : ""}
   </div>
+  ${Signs.trust()}
   ${F.today?.call ? `<div class="note-box" style="border-left-color:${F.today.call === "trade" ? "var(--gain)" : "var(--loss)"};background:${F.today.call === "trade" ? "var(--gainbg)" : "var(--lossbg)"}"><b>${F.today.call === "trade" ? "Tonight looks worth trading." : "Tonight, stay in cash."}</b> The top five are expected to open about ${pct(F.today.exp5, 2)} higher, and the bot only trades when that is at least ${pct(F.today.gatePct, 1)}. The whole market is expected to open ${pct(F.today.expectedMarketGap, 2)}. <b>Do not trade on this with real money:</b> at real prices and after costs, overnight trading left almost nothing.</div>` : ""}
   <h2>Stocks most likely to open higher</h2>
   <p class="hint">Only stocks you could really trade: enough volume, price above Rs 20, and not locked at a price limit. The range is where the opening move landed 80% of the time in similar past cases. <b>This is not a list to buy in the morning:</b> the rise is measured from the last close, which has already gone, and in past tests these stocks more often fell between the open and the close.</p>
@@ -600,10 +602,14 @@ function viewHome() {
   ${Market.html()}
   <div class="strip">
     ${m ? fact("Nifty 50", m.close.toLocaleString("en-IN", { maximumFractionDigits: 0 }), `<span class="${cls(m.day)}">${pct(m.day)}</span> on ${esc(m.asOf)}`) : ""}
-    ${m ? fact("Market filter", `<span class="${down ? "neg" : "pos"}">${down ? "Cash" : "Invest"}</span>`, `${num(Math.abs(m.vsAvg), 1)}% ${down ? "below" : "above"} the 200 day average`) : ""}
+    ${HOME.signs?.brake ? fact("Market brake", `<span class="${HOME.signs.brake.brake ? "neg" : "pos"}">${HOME.signs.brake.brake ? "On" : "Off"}</span>`, HOME.signs.brake.brake ? `the 400 most traded shares weak since ${esc(HOME.signs.brake.since)}` : "the 400 most traded shares are not weak") : ""}
+    ${(() => { const b = Signs.buyDays(HOME.signs?.buyDays); return b ? fact("Month's best days", b[0], b[1]) : ""; })()}
+    ${HOME.signs?.confidence ? fact("Trust in the opening forecast", `<span class="${HOME.signs.confidence.level === "low" ? "neg" : ""}">${esc(HOME.signs.confidence.level[0].toUpperCase() + HOME.signs.confidence.level.slice(1))}</span>`, "from its last 20 sessions") : ""}
+    ${m ? fact("Nifty filter", `<span class="${down ? "neg" : "pos"}">${down ? "Cash" : "Invest"}</span>`, `${num(Math.abs(m.vsAvg), 1)}% ${down ? "below" : "above"} its 200 day average. Only the 50 biggest shares`) : ""}
     ${fact("News mood, 24 hours", `<span class="${cls(HOME.mood.tone)}">${HOME.mood.tone > 0.05 ? "Positive" : HOME.mood.tone < -0.05 ? "Negative" : "Mixed"}</span>`, `${HOME.mood.count} headlines. Not a price signal`)}
     ${HOME.running ? fact("Evening run", "Running", `started ${ago(HOME.running.since)}`) : fact("Last evening run", ev ? ago(ev.at) : "never", "Scheduled daily at 7 pm")}
   </div>
+  ${HOME.note ? `<div class="note-box"><b>${esc(HOME.note.headline)}</b> ${esc(HOME.note.summary)} <a href="#desk">Read why, or ask a question</a></div>` : ""}
   <div class="grid money">
     ${HOME.mine ? stat(I.wallet, "Your account", rupees(HOME.mine.equity), `<span class="${cls(HOME.mine.equity - HOME.mine.start)}">${pct((HOME.mine.equity / HOME.mine.start - 1) * 100)}</span> on ${rupees(HOME.mine.start)}. Same account as your phone.<br><a href="#paper">${HOME.mine.holdings.length ? `See your ${HOME.mine.holdings.length} holdings` : "Nothing held yet"}</a>`) : ""}
     ${sessionStats}
@@ -640,6 +646,7 @@ function exitsCard(m) {
       <label>Stop-loss when down % <input name="stop" data-exit="stop" type="number" step="0.1" min="0.1" max="89" value="${esc(exitForm.stop)}" placeholder="none" style="width:80px"></label>
       <button class="primary">Set</button><button name="remove">Remove</button></form>
     <p class="hint">Counted from your average buying price, charges included, so "up 2" leaves a little under 2% after the selling charge. The database checks prices about once a minute in market hours and works with this computer off. A price already past the mark sells at once. A spike that comes and goes between two checks can be missed. In the past year's prices, selling at +2% or +3% with no stop-loss lost money on average for the shares tested on 31 December.</p>
+    <div id="stop-room">${Signs.stops(symbols, exitForm.stop)}</div>
     ${later ? `<ul>${later}</ul>` : ""}
     ${set ? `<table><tr><th>Stock</th><th>Shares</th><th>Kind</th><th>Sells at</th><th>Now</th><th></th></tr>${set}</table>` : ""}</div>`;
 }
@@ -683,7 +690,9 @@ function viewPaper() {
   ${PT.shared ? exitsCard(m) : ""}
   <div class="row" style="margin-top:8px"><form id="pt-reset" class="row"><input name="amount" type="number" min="10000" value="${m.start}"><button>Start this account again</button></form></div>`;
 }
-document.addEventListener("input", (e) => { const f = e.target.dataset?.exit; if (f) exitForm[f] = e.target.value; });
+document.addEventListener("input", (e) => { const f = e.target.dataset?.exit; if (f) exitForm[f] = e.target.value;
+  const room = f === "stop" && $("#stop-room"), m = PT?.manual;
+  if (room && m) { const open = !!room.querySelector("details[open]"); room.innerHTML = Signs.stops([...new Set(m.holdings.map((h) => h.symbol))], exitForm.stop); if (open) room.querySelector("details")?.setAttribute("open", ""); } });
 async function loadPaper() {
   try { PT = await (await fetch("/api/paper")).json(); } catch { PT = { error: "The dashboard server did not answer." }; }
   if (location.hash === "#paper") render();
@@ -731,6 +740,7 @@ const VIEWS = {
   leaders: ["Momentum leaders", "The strongest steady risers among liquid stocks", viewLeaders, ["refresh"]],
   risky: ["Risky shares", "Shares that have shot up, and what happened to others like them", viewRisky, ["pumps"]],
   news: ["News & filings", "Headlines, company filings, metals and the daily briefing", viewNews, []],
+  desk: ["Ask Gemini", "Gemini explains the day, answers questions and looks for dangers. It never places orders", () => Desk.view(), []],
   learn: ["Learn", "What each reading means, what followed it, and where to see it", null, []],
   terminal: ["Terminal", "Type a stock, then a function. HELP lists them all", null, ["daily", "refresh", "news", "forecast"]],
   today: ["Tonight", "Stocks to look at before tomorrow's open", viewToday, ["daily", "forecast", "picks"]],
@@ -814,6 +824,6 @@ document.addEventListener("click", (e) => {
   if (b && !busy) runJob(b.dataset.job);
 });
 window.addEventListener("hashchange", render);
-function start() { fetch("/api/job").then((r) => r.json()).then((j) => { if (j.id && !busy) watchJob(j.id); }).catch(() => {}); load(); render(); if (isHome()) loadHome(); if (location.hash === "#paper") loadPaper(); if (location.hash === "#news") loadNews(); if (location.hash === "#risky") loadRisky(); if (location.hash === "#leaders") loadLeaders(); }
+function start() { fetch("/api/job").then((r) => r.json()).then((j) => { if (j.id && !busy) watchJob(j.id); }).catch(() => {}); load(); render(); if (isHome()) loadHome(); if (location.hash === "#paper") loadPaper(); if (location.hash === "#news") loadNews(); if (location.hash === "#risky") loadRisky(); if (location.hash === "#leaders") loadLeaders(); if (location.hash === "#desk") Desk.load(); }
 $("#brand").innerHTML = `${I.mark.replace("<svg", '<svg width="30" height="30"')}<span>Algoveda</span>`;
 setInterval(() => { if (!busy && !document.activeElement?.closest("form")) load(); }, 60000);

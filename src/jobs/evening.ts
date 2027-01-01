@@ -69,7 +69,10 @@ const prices = await run(["src/cli.ts", "fetch", "--workers", "4"]);
 // the download ends with "Fetched ok/total"; a run where many failed is not a success
 const got = /Fetched (\d+)\/(\d+) \((\d+) failed\)/.exec(prices.out);
 // answered is not enough: an answer can end a day early, and every list after this would then be made from old prices
-const due = lastSession(Date.now(), await holidays().catch(() => []));
+const shut = await holidays().catch(() => [] as string[]);
+// kept, with earlier years, for the portfolio that must know the last session of a month beforehand
+if (shut.length) fs.writeFileSync("state/holidays.json", JSON.stringify([...new Set([...(fs.existsSync("state/holidays.json") ? JSON.parse(fs.readFileSync("state/holidays.json", "utf8")) as string[] : []), ...shut])].sort()));
+const due = lastSession(Date.now(), shut);
 const fresh = upTo(env.ALGOVEDA_DATA, due);
 const pricesOk = prices.code === 0 && !!got && Number(got[1]) >= 0.9 * Number(got[2]) && fresh.ok >= 0.8 * fresh.all;
 const newest = bars(BENCH, 1)?.[0]?.t ?? "none";
@@ -163,6 +166,17 @@ if (fs.existsSync(".env") && /^GEMINI_API_KEY=./m.test(fs.readFileSync(".env", "
       break;
     }
   }
+}
+// the newest two months of the papers' own archives, so that the years of timed headlines go on growing
+progress("headline archive");
+const old = await run(["-u", "-m", "quant.old_news"], process.platform === "win32" ? "python" : "python3", { PYTHONPATH: path.resolve("research_py"), PYTHONIOENCODING: "utf-8" });
+steps.push({ name: "Headline archive", ok: old.code === 0, detail: lastLine(old.out) });
+progress("Gemini note");
+if (process.env.GEMINI_API_KEY || (fs.existsSync(".env") && /^GEMINI_API_KEY=./m.test(fs.readFileSync(".env", "utf8")))) {
+  try {
+    const { evening } = await import("../terminal/analyst.js");
+    steps.push({ name: "Gemini note", ok: true, detail: await evening() });
+  } catch (err) { steps.push({ name: "Gemini note", ok: false, detail: (err as Error).message.slice(0, 200) }); }
 }
 // the weekly model run, if Kaggle finished it after the Saturday script stopped waiting
 if (fs.existsSync("state/weekly_pending.json")) {

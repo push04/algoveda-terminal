@@ -1,6 +1,7 @@
 // Calls to Google's Gemini API with the key in .env. Three roles use different models, because the free
-// limits are counted per model. NSE data is never sent here: free requests may be used by Google to improve
-// its models, and NSE's terms do not allow that.
+// limits are counted per model. Google may use free requests to improve its models, so what goes out is limited:
+// headlines, company filings, market totals and figures worked out from prices (the owner allowed these on 1 January 2027).
+// Never a name, a login, what is held, or an amount of money.
 import fs from "node:fs";
 import path from "node:path";
 import dotenv from "dotenv";

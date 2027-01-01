@@ -155,7 +155,7 @@ export const READING: Fn[] = [
  * One batched request for the evening job. The stocks are picked by date from the most traded, not by any
  * model, so that the record that builds up is a fair sample.
  */
-export async function recordEvening(count = 15): Promise<string> {
+export async function recordEvening(count = 15, from = "evening", extra: { yourRecord?: unknown } = {}): Promise<string> {
   const all = snapshot();
   const date = latestDate(all);
   // a share listed a few weeks ago has too little history for a view
@@ -167,12 +167,12 @@ export async function recordEvening(count = 15): Promise<string> {
     const s = pool[(seed >>> 8) % pool.length];
     if (!picks.includes(s)) picks.push(s);
   }
-  const done = new Set(recorded().filter((c) => c.from === "evening" && c.asOf === date).map((c) => c.symbol));
+  const done = new Set(recorded().filter((c) => c.from === from && c.asOf === date).map((c) => c.symbol));
   const missing = picks.filter((s) => !done.has(s));
   if (!missing.length) return `views for ${date} were already recorded`;
   const news = stories();
   const data = missing.map((s) => facts(s, matching(news, s, companyNames()[s]).slice(0, 6)));
-  const { answer, model } = await ask<{ calls: Opinion[] }>("decide", CALL_RULES, { stocks: data }, CALL_SCHEMA);
-  const n = record(answer.calls, new Map(data.map((d) => [d.symbol, d])), model, "evening");
+  const { answer, model } = await ask<{ calls: Opinion[] }>("decide", extra.yourRecord ? `${CALL_RULES} "yourRecord" is how your own earlier views turned out: learn from the misses.` : CALL_RULES, { ...extra, stocks: data }, CALL_SCHEMA);
+  const n = record(answer.calls, new Map(data.map((d) => [d.symbol, d])), model, from);
   return `${n} views recorded for ${date} by ${model}`;
 }

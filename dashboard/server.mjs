@@ -15,6 +15,8 @@ import { leaders } from "../src/terminal/leaders.ts";
 import { overview } from "../src/terminal/overview.ts";
 import { marketMap } from "../src/terminal/heat.ts";
 import { events } from "../src/terminal/events.ts";
+import { answerQuestion, desk, reviewDangers, tagSoon, writeNote } from "../src/terminal/analyst.ts";
+import { roomy, signs, stopHit, swings } from "../src/terminal/signs.ts";
 import { canSync, pushSnapshot } from "../src/sync/snapshot.ts";
 import { LESSONS, HOW_TO_READ } from "../src/terminal/lessons.ts";
 import { manualView, placeOrder, cancelOrder, resetManual } from "../src/terminal/manual.ts";
@@ -343,7 +345,30 @@ function handle(req, res) {
       .then((r) => send(200, JSON.stringify(r)), (e) => send(200, JSON.stringify({ error: e.message })));
     return;
   }
+  if (url.pathname === "/api/signs") {
+    try { return send(200, JSON.stringify(signs())); } catch (e) { return send(200, JSON.stringify({ error: e.message })); }
+  }
+  // the Gemini desk: reading it may start a new note; a question or a fresh review is asked for with a button
+  if (url.pathname === "/api/desk" && req.method === "POST") {
+    let body = "";
+    req.on("data", (c) => (body = (body + c).slice(0, 8000)));
+    req.on("end", async () => {
+      try {
+        const b = JSON.parse(body || "{}");
+        if (b.action === "ask") return send(200, JSON.stringify(await answerQuestion(String(b.question ?? ""), Array.isArray(b.earlier) ? b.earlier.map((x) => ({ question: String(x?.question ?? ""), answer: String(x?.answer ?? "") })) : [])));
+        if (b.action === "note") await writeNote();
+        else if (b.action === "dangers") await reviewDangers();
+        else throw new Error("Unknown request.");
+        send(200, JSON.stringify(desk(false)));
+      } catch (e) { send(200, JSON.stringify({ error: e.message })); }
+    });
+    return;
+  }
+  if (url.pathname === "/api/desk") {
+    try { tagSoon(); return send(200, JSON.stringify(desk())); } catch (e) { return send(200, JSON.stringify({ error: e.message })); }
+  }
   if (url.pathname === "/api/news") {
+    tagSoon();
     try { return send(200, JSON.stringify(liveNews())); } catch (e) { return send(200, JSON.stringify({ error: e.message })); }
   }
   if (url.pathname === "/api/market-map") {
@@ -353,7 +378,7 @@ function handle(req, res) {
   if (url.pathname === "/api/overview") {
     // the account is the one the website trades, so what was bought on a phone shows here
     (hasCloudAccount() ? cloudView().catch(() => null) : Promise.resolve(null))
-      .then((mine) => send(200, JSON.stringify({ ...overview(), mine })), (e) => send(200, JSON.stringify({ error: e.message })));
+      .then((mine) => send(200, JSON.stringify({ ...overview(), signs: signs(), note: desk(false).note, mine })), (e) => send(200, JSON.stringify({ error: e.message })));
     return;
   }
   if (url.pathname === "/api/paper" && req.method === "POST") {
@@ -369,6 +394,8 @@ function handle(req, res) {
           const s = String(b.symbol ?? "").toUpperCase(), c = read("state/crash.json");
           const why = [c?.third?.includes(s) ? "in the riskiest third for a 15% fall within five days" : "", c?.avoid?.includes(s) ? "tagged avoid for now" : ""].filter(Boolean);
           if (why.length) answer.note = `${answer.note ?? ""} Warning: ${s} is ${why.join(" and ")}.`.trim();
+          const w = swings(), month = w?.month[s];
+          if (month) answer.note = `${answer.note ?? ""} ${s} usually swings about ${month}% in a month${Number(b.stop) > 0 ? `: a stop-loss ${Number(b.stop)}% down is reached by ordinary movement in about ${Math.round(stopHit(Number(b.stop), month, w.hits))} months of 100` : ""}. A stop with room would be about ${roomy(month)}% down.`.trim();
         }
         send(200, JSON.stringify(answer));
         sendSoon();

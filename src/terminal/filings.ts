@@ -1,5 +1,5 @@
 // Company filings that often move a price, straight from NSE, so they show up minutes after they are filed.
-// NSE data: for reading on this computer; not to be republished, and never sent to a model.
+// NSE data: for reading on this computer; not to be republished. The AI desk may read them.
 export interface Filing { symbol: string; company: string; kind: string; text: string; link: string; at: string }
 
 const URL_ = "https://www.nseindia.in/api/corporate-announcements?index=equities";

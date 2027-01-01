@@ -17,6 +17,7 @@ import { READING } from "./reading.js";
 import { DEEP } from "./deep.js";
 import { LEARN } from "./lessons.js";
 import { RISK, changes, sortino, worstFall } from "./risk.js";
+import { SIGNS, roomy, swings } from "./signs.js";
 import { WORLD_FNS } from "./world.js";
 import { healthList, offline } from "../sources/http.js";
 import { hasRecords, records, warnings } from "./company.js";
@@ -74,6 +75,7 @@ const FNS: Fn[] = [
           { label: "RSI 14", value: f(r.rsi, 0), note: r.rsi >= 70 ? "stretched upward" : r.rsi <= 30 ? "stretched downward" : "middle of range" },
           { label: "Turnover", value: `${f(r.turnover, 1)} cr`, note: `today's volume ${f(r.volratio, 1)}x the 20 day average` },
           { label: "Volatility", value: p(r.vol, 0).replace("+", ""), note: "annualised, 60 days" },
+          ...(swings()?.month[s] ? [{ label: "Usual swing in a month", value: `${f(swings()!.month[s], 1)}%`, note: `a stop with room is about ${roomy(swings()!.month[s])}% below; SWING shows more` }] : []),
           { label: "Worst fall, 1 year", value: p(worstFall(b.slice(-253).map((x) => x.c)), 1), note: "from a high to a later low", tone: -1 },
           { label: "Sortino, 1 year", value: f(sortino(changes(b.slice(-253).map((x) => x.c)))), note: "return against downward swings; over 1 is good" },
           ...(mine ? [{ label: "Opening forecast", value: p(mine.gapPct), note: `made on ${fc!.asOf}, right ${mine.hitRate == null ? "n/a" : Math.round(mine.hitRate * 100) + "%"} so far`, tone: mine.gapPct }] : []),
@@ -364,7 +366,7 @@ const FNS: Fn[] = [
   ...ANALYTICS,
   ...DEEP, ...LEARN,
   ...READING,
-  ...RISK,
+  ...RISK, ...SIGNS,
   ...WORLD_FNS,
   {
     code: "HELP", aliases: ["?"], usage: "HELP", help: "This list",
