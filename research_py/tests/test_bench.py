@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from quant import bench, insiders
+from quant import bench, insiders, month_turn
 
 DAYS, SHARES = 420, 60
 
@@ -61,3 +61,10 @@ def test_a_filing_counts_from_the_evening_it_was_public(monkeypatch):
     for hour, first in ((18, 300), (20, 301)):
         monkeypatch.setattr(insiders, "both", lambda: filed(hour))
         assert np.argmax(insiders.tables(m)["bought"][:, 3] > 0) == first
+
+
+def test_turn_of_the_month_is_counted_in_sessions():
+    t = pd.DatetimeIndex(["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07"])
+    first, left = month_turn.places(t)
+    assert list((first <= 3)[2:]) == [True, True, True, True, False]
+    assert left[1] == 0 and left[0] == 1
