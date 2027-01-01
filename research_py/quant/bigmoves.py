@@ -32,11 +32,24 @@ def at_band(ret: pd.Series) -> pd.Series:
     return np.logical_or.reduce([(ret.abs() > b - 0.25) & (ret.abs() < b + 0.06) for b in BANDS])
 
 
-def frame() -> pd.DataFrame:
+LIST_MADE = pd.Timedelta(hours=20)  # the evening job writes the lists at about this time
+
+
+def list_day(when: pd.Series, days: np.ndarray, overnight: bool) -> np.ndarray:
+    """Which day's row a filing belongs to, as a place in `days`. Normally the first evening list made after it, or the
+    newest day for one already in tonight's file. `overnight`: the last day before the next open, for asking afterwards
+    what was public by 9:15 (-1: before the first day)."""
+    if overnight:
+        return days.searchsorted((when - pd.Timedelta(hours=9, minutes=15)).values, side="right") - 1
+    return np.minimum(days.searchsorted((when - LIST_MADE).values, side="left"), len(days) - 1)
+
+
+def frame(overnight: bool = False) -> pd.DataFrame:
     d = bhav()
     d = d[(d.c > 0) & (d.o > 0) & (d.prev > 0)].copy()
     d["ret"] = (d.c / d.prev - 1) * 100
-    d = d[d.ret.abs() < 25].reset_index(drop=True)  # larger is a split or bonus, not a move
+    d = d[d.ret.abs() < 25].reset_index(drop=True)  # larger is a misprint or a special day, not a move
+    d["adj"], d["adj_h"] = d.c / d.split, d.h / d.split  # splits and bonuses taken out, so that days can be compared
     locked = at_band(d.ret)
     d["uc"] = locked & (d.ret > 0) & (d.h - d.c < 0.001 * d.c)
     d["lc"] = locked & (d.ret < 0) & (d.c - d.l < 0.001 * d.c)
@@ -46,14 +59,14 @@ def frame() -> pd.DataFrame:
     d["turn20"] = g.value.transform(lambda x: x.rolling(20, min_periods=10).median())
     d["surge"] = d.value / g.value.transform(lambda x: x.rolling(20, min_periods=10).mean().shift(1))
     for n in (5, 20, 60):
-        d[f"r{n}"] = (d.c / g.c.shift(n) - 1) * 100
+        d[f"r{n}"] = (d.adj / g.adj.shift(n) - 1) * 100
     d["vol20"] = g.ret.transform(lambda x: x.rolling(20, min_periods=10).std())
     d["max20"] = g.ret.transform(lambda x: x.rolling(20, min_periods=10).max())
     d["uc10"] = g.uc.transform(lambda x: x.astype(float).rolling(10, min_periods=1).sum())
     d["lc10"] = g.lc.transform(lambda x: x.astype(float).rolling(10, min_periods=1).sum())
     d["range"] = (d.h - d.l) / d.prev * 100
     d["closepos"] = (d.c - d.l) / (d.h - d.l).replace(0, np.nan)
-    d["from_high"] = (d.c / g.h.transform(lambda x: x.rolling(250, min_periods=20).max()) - 1) * 100
+    d["from_high"] = (d.adj / g.adj_h.transform(lambda x: x.rolling(250, min_periods=20).max()) - 1) * 100
     d["age"] = g.cumcount()
     d["trade2trade"] = (d.series != "EQ").astype(int)
     d["price"] = np.log(d.c)
@@ -62,13 +75,13 @@ def frame() -> pd.DataFrame:
     d["mkt"] = d.groupby("t").ret.transform("median")
     d["mkt_ucs"] = d.groupby("t").uc.transform("mean") * 100
 
-    # a filing made after one close and before the next open belongs to the evening the list is made
+    # a filing counts for the first list made after it; one made later that night was not known to the list
     f = pd.read_csv("data_history/announcements.csv.gz").fillna("")
     f["when"] = pd.to_datetime(f["at"], format="%d-%b-%Y %H:%M:%S", errors="coerce")
     f = f.dropna(subset=["when"])
     f["kind"] = kinds(f)
     f["s"] = f.symbol.str.replace(r"[^A-Za-z0-9]", "_", regex=True)
-    at = days.searchsorted((f.when - pd.Timedelta(hours=9, minutes=15)).values, side="right") - 1  # the last day before the next open
+    at = list_day(f.when, days, overnight)
     f = f[at >= 0].assign(t=days[at[at >= 0]])
     n = f.groupby(["s", "t"]).size().rename("filings")
     k = pd.get_dummies(f.set_index(["s", "t"]).kind).groupby(level=[0, 1]).max().reindex(columns=KINDS, fill_value=0)
@@ -81,7 +94,8 @@ def frame() -> pd.DataFrame:
 
     # the next trading day, only if the share traded on the very next day of the exchange
     nxt = d[["s", "t", "ret", "uc", "lc", "gap", "shut", "o", "c", "h", "prev"]].copy()
-    nxt["t"] = days[np.maximum(days.searchsorted(nxt.t.values) - 1, 0)]
+    nxt = nxt[nxt.t > days[0]]  # the first day of all follows nothing
+    nxt["t"] = days[days.searchsorted(nxt.t.values) - 1]
     nxt = nxt.rename(columns={c: "n_" + c for c in nxt.columns if c not in ("s", "t")})
     d = d.merge(nxt, on=["s", "t"], how="left")
     d.loc[d.t == days[-1], [c for c in d.columns if c.startswith("n_")]] = np.nan

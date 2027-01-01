@@ -37,8 +37,17 @@ object Panel {
         return KINDS.firstOrNull { it.second(d, all) }?.first ?: "Other"
     }
 
+    /** The size of a split or bonus on this day, 1 on any other: the port of unsplit() in short_open.py. */
+    private fun step(b: Bar): Double {
+        val step = b.o / b.prev
+        return if (b.prev > 0 && (step < 0.7 || step > 1.4)) step else 1.0
+    }
+
     /** By share and day, one row for each. */
     private fun tidy(bars: List<Bar>): Map<String, List<Bar>> = bars.groupBy { cleanSymbol(it.s) }.toSortedMap().mapValues { (_, own) -> own.sortedBy { it.day }.distinctBy { it.day } }
+
+    /** The running size of a share's splits. */
+    private fun splits(b: List<Bar>): DoubleArray { var k = 1.0; return DoubleArray(b.size) { k *= step(b[it]); k } }
 
     /** Shares in the order of their symbols, in groups of about `atATime` days of prices each. */
     private fun groups(shares: Map<String, Int>, atATime: Int): List<Set<String>> {
@@ -56,9 +65,11 @@ object Panel {
 
     private class Quick(val gap: DoubleArray, val day: DoubleArray, val r: DoubleArray, val turnover: DoubleArray)
 
+    private fun prev(b: Bar) = b.prev * step(b)
+
     private fun quick(b: List<Bar>) = Quick(
-        DoubleArray(b.size) { (b[it].o / b[it].prev - 1) * 100 }, DoubleArray(b.size) { (b[it].c / b[it].o - 1) * 100 },
-        DoubleArray(b.size) { ln(b[it].c / b[it].prev).coerceIn(-0.25, 0.25) }, Roll.mean(DoubleArray(b.size) { b[it].value }, 20, 10))
+        DoubleArray(b.size) { (b[it].o / prev(b[it]) - 1) * 100 }, DoubleArray(b.size) { (b[it].c / b[it].o - 1) * 100 },
+        DoubleArray(b.size) { ln(b[it].c / prev(b[it])).coerceIn(-0.25, 0.25) }, Roll.mean(DoubleArray(b.size) { b[it].value }, 20, 10))
 
     /** Everything in memory in, every row out: for tests and small jobs. */
     fun make(bars: List<Bar>, delivery: Map<Pair<String, Int>, Double>, filings: List<Filing>, deals: List<Deal>, world: Map<String, Series>, today: Int? = null): Inputs {
@@ -147,7 +158,8 @@ object Panel {
                 val least = maxOf(3, n / 2)
                 columns.add(Roll.sum(q.r, n, least)); columns.add(Roll.mean(q.gap, n, least)); columns.add(Roll.mean(q.day, n, least))
             }
-            val qty = DoubleArray(size) { b[it].qty }
+            val split = splits(b)
+            val qty = DoubleArray(size) { b[it].qty * split[it] }
             val trades = DoubleArray(size) { b[it].n }
             columns.add(Roll.std(q.r, 20, 10))
             columns.add(q.turnover)
@@ -156,12 +168,12 @@ object Panel {
             val qtySum = Roll.sum(qty, 20, 10)
             val tradeSum = Roll.sum(trades, 20, 10)
             column { (qty[it] / trades[it]) / qtySum[it] * tradeSum[it] }
-            column { (b[it].h - b[it].l) / b[it].prev * 100 }
+            column { (b[it].h - b[it].l) / prev(b[it]) * 100 }
             column { val wide = b[it].h - b[it].l; if (wide == 0.0) Double.NaN else (b[it].c - b[it].l) / wide }
             column { (b[it].c / b[it].last - 1) * 100 }
             column { q.r[it] }
-            val high = Roll.max(DoubleArray(size) { b[it].h }, 60, 30)
-            column { b[it].c / high[it] - 1 }
+            val high = Roll.max(DoubleArray(size) { b[it].h / split[it] }, 60, 30)
+            column { b[it].c / split[it] / high[it] - 1 }
             val deliv = column { delivery[s to b[it].day] ?: Double.NaN }
             val delivUsual = Roll.median(deliv, 20, 5)
             column { deliv[it] - delivUsual[it] }
@@ -201,7 +213,7 @@ object Panel {
             for (i in 0 until size) {
                 val following = next(b, i) ?: continue
                 val series = if (today != null && b[i].day == newest) b[i].series else b.getOrNull(i + 1)?.series
-                if (!(q.turnover[i] >= 5e7) || !(b[i].prev >= 20) || series != "EQ" || following - b[i].day > 7) continue
+                if (!(q.turnover[i] >= 5e7) || !(prev(b[i]) >= 20) || series != "EQ" || following - b[i].day > 7) continue
                 val after = b.getOrNull(i + 1)
                 val y = if (after == null) Double.NaN else ((after.c / after.o - 1) * 100).coerceIn(-20.0, 20.0)
                 if (y.isNaN() && !(today != null && following == today)) continue

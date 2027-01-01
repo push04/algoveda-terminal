@@ -29,7 +29,10 @@ def panel(today: pd.Timestamp | None = None) -> pd.DataFrame:
     With `today`, the newest day's rows are kept as well: they are what a forecast for that morning is made from.
     """
     d = bhav()
-    d["r"] = np.log(d["c"] / d["prev"]).clip(-0.25, 0.25)  # PREVCLOSE is already adjusted for splits and bonuses
+    d["r"] = np.log(d["c"] / d["prev"]).clip(-0.25, 0.25)
+    # shares traded, in today's shares: a split changes their number
+    d["qty"], d["n_split"] = d["qty"] * d["split"], d.pop("split")
+    d["top"] = d["h"] / d["n_split"]
     d["gap0"] = (d["o"] / d["prev"] - 1) * 100
     d["day0"] = (d["c"] / d["o"] - 1) * 100
     g = d.groupby("s", sort=False)
@@ -45,7 +48,7 @@ def panel(today: pd.Timestamp | None = None) -> pd.DataFrame:
     d["place"] = (d["c"] - d["l"]) / (d["h"] - d["l"]).replace(0, np.nan)
     d["close_last"] = (d["c"] / d["last"] - 1) * 100
     d["r1"] = d["r"]
-    d["high60"] = d["c"] / roll("h", 60, "max") - 1
+    d["high60"] = d["c"] / d["n_split"] / roll("top", 60, "max") - 1
 
     dl = pd.read_csv("data_history/delivery.csv.gz", usecols=["t", "symbol", "deliv"])
     dl["s"], dl["t"] = clean(dl["symbol"]), pd.to_datetime(dl["t"])
@@ -117,7 +120,7 @@ def panel(today: pd.Timestamp | None = None) -> pd.DataFrame:
 
 
 def features(d: pd.DataFrame) -> list[str]:
-    skip = {"s", "series", "t", "o", "h", "l", "c", "prev", "last", "value", "qty", "n", "y", "r", "deliv_raw", "after_o"}
+    skip = {"s", "series", "t", "o", "h", "l", "c", "prev", "last", "value", "qty", "n", "y", "r", "deliv_raw", "after_o", "top"}
     return [c for c in d.columns if c not in skip and not c.startswith("n_")]
 
 

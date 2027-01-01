@@ -23,6 +23,19 @@ def charges() -> float:
     return (brokerage + exchange + sebi + (brokerage + exchange + sebi) * 0.18 + ORDER * 0.00025 + ORDER * 0.00003) / ORDER * 100
 
 
+def unsplit(d: pd.DataFrame) -> pd.DataFrame:
+    """Repairs the previous close on split and bonus days; rows must be sorted by share and day.
+
+    The exchange's files leave it as it was, so a 1:5 split reads as an 80% fall. Ordinary shares are held within 20% a
+    day: an opening 30% below or 40% above the last close is one of those, and counts as no overnight move.
+    `split` is the running size of these steps: price / split and qty * split can be compared across days."""
+    step = d["o"] / d["prev"].where(d["prev"] > 0)
+    step = step.where((step < 0.7) | (step > 1.4), 1.0)
+    d["prev"] = d["prev"] * step
+    d["split"] = step.groupby(d["s"], sort=False).cumprod()
+    return d
+
+
 def bhav() -> pd.DataFrame:
     old = {"SYMBOL": "s", "SERIES": "series", "OPEN": "o", "HIGH": "h", "LOW": "l", "CLOSE": "c", "PREVCLOSE": "prev", "LAST": "last", "TOTALTRADES": "n", "TOTTRDQTY": "qty", "TOTTRDVAL": "value", "TIMESTAMP": "t"}
     new = {"TckrSymb": "s", "SctySrs": "series", "OpnPric": "o", "HghPric": "h", "LwPric": "l", "ClsPric": "c", "PrvsClsgPric": "prev", "LastPric": "last", "TtlNbOfTxsExctd": "n", "TtlTradgVol": "qty", "TtlTrfVal": "value", "TradDt": "t"}
@@ -37,7 +50,7 @@ def bhav() -> pd.DataFrame:
         parts.append(d)
     d = pd.concat(parts, ignore_index=True)
     d["s"] = d["s"].str.replace(r"[^A-Za-z0-9]", "_", regex=True)
-    return d.sort_values(["s", "t"]).drop_duplicates(["s", "t"]).reset_index(drop=True)
+    return unsplit(d.sort_values(["s", "t"]).drop_duplicates(["s", "t"]).reset_index(drop=True))
 
 
 def trades(d: pd.DataFrame) -> tuple[pd.DataFrame, int]:

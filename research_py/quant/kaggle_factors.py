@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 from . import results
-from .bigmoves import KINDS, frame
+from .bigmoves import KINDS, frame, list_day
 
 OUT = Path("data_history/kaggle_factors")
 GOT = Path("data_history/kaggle_factors_out/scores.npz")
@@ -25,7 +25,7 @@ COST = 0.40  # one share bought and later sold, per cent: delivery charges, taxe
 
 
 def table() -> tuple[pd.DataFrame, list[str]]:
-    d = frame().sort_values(["s", "t"]).reset_index(drop=True)
+    d = frame(overnight=True).sort_values(["s", "t"]).reset_index(drop=True)
     g = d.groupby("s", sort=False)
     # an index of each share's own daily moves, so that splits and bonus issues are not price moves
     d["adj"] = np.exp(np.log(d.c / d.prev).groupby(d.s, sort=False).cumsum())
@@ -68,7 +68,7 @@ def table() -> tuple[pd.DataFrame, list[str]]:
     # the figures in the newest results, from the evening they were public, for up to 100 days
     got = results.growth()
     days = np.sort(d.t.unique())
-    at = days.searchsorted((got["at"] - pd.Timedelta(hours=9, minutes=15)).values, side="right") - 1  # the last day before the next open
+    at = list_day(got["at"], days, overnight=False)  # the first evening list made after they were public
     got = got[at >= 0].assign(t=days[at[at >= 0]]).sort_values("t")
     got["filed"] = got.t
     d = pd.merge_asof(d.sort_values("t"), got.drop(columns=["at", "qe"]), on="t", by="s", direction="backward",

@@ -35,9 +35,28 @@ def read(path: str) -> dict | None:
         return None
 
 
+def in_time(as_of: str, written: pd.Timestamp) -> bool:
+    """Was a list made from `as_of`'s prices written before the next session opened? Weekends are skipped; a holiday is
+    not known here, so a list written during one is refused, which costs a day's record and never adds a false one."""
+    opens = pd.Timestamp(as_of) + pd.offsets.BDay(1) + pd.Timedelta(hours=9, minutes=15)
+    return written <= opens.tz_localize("Asia/Kolkata")
+
+
+def on_time(path: str) -> dict | None:
+    """A list file, unless it was written (or written again) after the session it speaks of had opened."""
+    got = read(path)
+    if not got or not got.get("asOf"):
+        return None
+    written = pd.Timestamp(Path(path).stat().st_mtime, unit="s", tz="UTC").tz_convert("Asia/Kolkata")
+    if in_time(got["asOf"], written):
+        return got
+    print(f"  {path} was written {written:%d %b %H:%M}, after the next session opened: not kept as a forecast")
+    return None
+
+
 def todays_lists() -> list[dict]:
     out = []
-    forecast, movers, crash = read("signals/forecast_today.json"), read("signals/movers.json"), read("state/crash.json")
+    forecast, movers, crash = on_time("signals/forecast_today.json"), on_time("signals/movers.json"), on_time("state/crash.json")
     if forecast:
         out += [{"list": name, "asOf": forecast["asOf"], "symbols": [r["symbol"] for r in forecast.get(key, [])]}
                 for name, key in (("opening", "byGap"), ("day", "byDay"))]
@@ -45,10 +64,10 @@ def todays_lists() -> list[dict]:
         out.append({"list": "rise", "asOf": movers["asOf"], "symbols": [p["symbol"] for p in movers["picks"]][:20]})
     if crash:
         out += [{"list": name, "asOf": crash["asOf"], "symbols": crash.get(key, [])} for name, key in (("may fall fast", "next"), ("riskiest third", "third"))]
-    moves = read("signals/bigmoves.json")
+    moves = on_time("signals/bigmoves.json")
     if moves:
         out += [{"list": name, "asOf": moves["asOf"], "symbols": [r["symbol"] for r in moves[key]]} for name, key in (("big rise", "up"), ("big fall", "down"))]
-    factors = read("signals/factors.json")
+    factors = on_time("signals/factors.json")
     if factors:
         out += [{"list": name, "asOf": factors["asOf"], "symbols": factors["picks"][key], "hold": MONTH}
                 for name, key in (("month: momentum", "momentum"), ("month: strong results", "strong results")) if factors["picks"].get(key)]
@@ -88,6 +107,8 @@ def measure(d: pd.DataFrame) -> dict:
 def score(kept: list[dict], files: dict[str, Path]) -> list[dict]:
     rows, loaded = [], {}
     for x in kept:
+        if x.get("late"):  # written after the session it speaks of had opened: kept to look at, never scored
+            continue
         on = next((t for t in files if t > x["asOf"]), None)
         if not on:
             continue
@@ -119,7 +140,8 @@ def monthly(kept: list[dict], files: dict[str, Path]) -> list[dict]:
         if (x["list"], x["asOf"][:7]) in seen:
             continue
         seen.add((x["list"], x["asOf"][:7]))
-        span = [t for t in days if t > x["asOf"]][:MONTH]
+        # `since`: a list written late is bought at the first open after it was written
+        span = [t for t in days if t > x.get("since", x["asOf"])][:MONTH]
         if not span:
             continue
         for t in span:

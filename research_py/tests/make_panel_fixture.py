@@ -46,6 +46,12 @@ for k, name in enumerate(names):
         rows.append((name, series, o, h, l, c, prev, round(c * (1 + rng.normal(0, 0.001)), 2), max(1, qty // int(rng.integers(20, 200))), qty, round(qty * (h + l) / 2 * 7, 2), day.strftime("%Y-%m-%d")))
         close = c
 bars = pd.DataFrame(rows, columns=["s", "series", "o", "h", "l", "c", "prev", "last", "n", "qty", "value", "t"])
+# one share splits 1:5 and, as in the exchange's files, its previous close is left as it was on that day
+after = (bars.s == "HHH") & (bars.t >= days[200].strftime("%Y-%m-%d"))
+first = bars.index[after][0]
+bars.loc[after, ["o", "h", "l", "c", "last"]] = (bars.loc[after, ["o", "h", "l", "c", "last"]] / 5).round(2)
+bars.loc[after & (bars.index != first), "prev"] = (bars.loc[after & (bars.index != first), "prev"] / 5).round(2)
+bars.loc[after, "qty"] *= 5
 # a series that is not traded shares (left out, though heavily traded), and a few rows published twice
 bonds = bars[bars.s == "AAA"].assign(s="GBOND", series="GB", value=9e9, o=lambda x: x.o * 1.1)
 bars = pd.concat([bars, bonds], ignore_index=True)

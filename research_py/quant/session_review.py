@@ -59,7 +59,7 @@ def headlines(name: str) -> list[str]:
 def main():
     now = dt.datetime.utcnow() + dt.timedelta(hours=5, minutes=30)
     today = now.date()
-    d = frame()
+    d = frame(overnight=True)
     last = d.t.max()
     assert last.date() < today, "today's exchange file is already in: use the scorecard"
     base = d[(d.t == last) & (d.turn20 >= 1e7)].set_index("s")

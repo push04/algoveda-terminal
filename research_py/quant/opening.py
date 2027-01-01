@@ -1,6 +1,7 @@
 """Picks the opening list with a second model. It starts from the forecaster's own number for every share and adds what
-the share and the market did that day and what the US did overnight. Tested on years it had not seen (2022-26) its 15
-picks opened 0.59-0.64% higher, against 0.45-0.55% for the forecaster alone. They still tend to slip after the open.
+the share and the market did that day and what the US did the session before: the list is made while the US is still
+trading. Tested on years it had not seen (2022-26) its 15 picks opened 0.58% higher (71% of them up), against 0.50% for
+the forecaster alone and 0.21% for every share. Bought at that open they lost 0.42% by the close, before costs.
 
     python -m quant.opening    rewrites the gap list in signals/forecast_today.json (run after the predict step)
 """
@@ -17,7 +18,7 @@ import pandas as pd
 
 from .pumps import table
 
-MODEL, TODAY, ALL = Path("state/opening.txt"), Path("signals/forecast_today.json"), Path("signals/forecast_all.json")
+MODEL, TODAY, ALL = Path("state/opening_evening.txt"), Path("signals/forecast_today.json"), Path("signals/forecast_all.json")
 DUMP = Path("signals/rls_gap.csv")
 GLOBALS = ("SP500", "NASDAQ", "USVIX", "CRUDE", "USDINR", "US10Y", "DOLLAR")
 FEATURES = ["rls", "day", "intra", "gap", "rng", "pos", "vol", "vr", "gap5", "gap60", "intra20", "m5", "m20", "m250", "turnover", "fh", "deliv",
@@ -35,6 +36,12 @@ def finished(path: Path) -> pd.DataFrame:
     d["t"] = pd.to_datetime(d["t"]).astype("datetime64[ns]")
     got = pd.Timestamp(path.stat().st_mtime, unit="s", tz="UTC").tz_convert("America/New_York")
     return d[d["t"] <= got.tz_localize(None).normalize() - pd.Timedelta(days=0 if got.hour >= 17 else 1)]
+
+
+def add_world(u: pd.DataFrame, name: str, series: pd.DataFrame) -> pd.DataFrame:
+    """The latest move of a world series from a session dated BEFORE each row's day; the same day's ends after the list is made."""
+    x = pd.DataFrame({"t": series["t"], name: series["c"].pct_change() * 100})
+    return pd.merge_asof(u.sort_values("t"), x.sort_values("t"), on="t", allow_exact_matches=False)
 
 
 def frame() -> pd.DataFrame:
@@ -58,9 +65,7 @@ def frame() -> pd.DataFrame:
     market = u[u["turnover"] >= 2e7].groupby("t").agg(mday=("day", "median"), mintra=("intra", "median"), mgap=("gap", "median"))
     u = u.join(market, on="t").sort_values("t")
     for name in GLOBALS:
-        d = finished(Path(f"data_global/{name}.csv"))
-        d[name] = d["c"].pct_change() * 100
-        u = pd.merge_asof(u, d[["t", name]].sort_values("t"), on="t")
+        u = add_world(u, name, finished(Path(f"data_global/{name}.csv")))
     return u
 
 
