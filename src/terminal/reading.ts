@@ -7,6 +7,7 @@ import { col, f, table, text, type Fn } from "./kit.js";
 import { matching, stories, type Story } from "./news.js";
 import { ask, usage, MODELS } from "../llm/gemini.js";
 import { googleNews } from "../sources/open.js";
+import { offline } from "../sources/http.js";
 
 const CALLS = "state/calls.jsonl";
 export interface Call { made: string; asOf: string; symbol: string; view: "up" | "down" | "none"; confidence: number; close: number; model: string; from: string }
@@ -86,7 +87,7 @@ export const READING: Fn[] = [
     code: "NA", aliases: ["SENT"], usage: "NA  or  TCS NA", help: "Headlines read and scored by a model: tone and what matters", symbol: true,
     run: async ({ symbol }) => {
       const items = await headlinesFor(symbol, 30);
-      if (!items.length) throw new Error("No headlines to read. Run the Get headlines task first.");
+      if (!items.length) throw new Error(offline() ? "No stored headlines to read, and offline mode is on (ALGOVEDA_OFFLINE)." : "No headlines to read. Run the Get headlines task first.");
       const { answer, model } = await ask<{ summary: string; overall: number; items: { i: number; tone: number; weight: string; topic: string }[] }>("news",
         `You are reading news headlines about ${symbol ? `the company ${companyNames()[symbol] ?? symbol}` : "Indian and world markets"}. ${UNTRUSTED} For each headline give tone from -1 (bad for ${symbol ? "this company's share price" : "Indian share prices"}) to 1 (good), weight high, medium, low or unrelated, and a topic of one to three words. Give an overall tone and a summary of at most three sentences using only what the headlines say.`,
         items.map((h, i) => ({ i, title: h.title, source: h.source, date: h.at.slice(0, 10) })),
