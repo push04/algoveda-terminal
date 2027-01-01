@@ -1,6 +1,6 @@
 ﻿node_modules/
 # price data and everything generated from it (rebuilt by the tools, too big for git)
-data/
+/data/
 data500/
 data_bhav/
 data_global/
