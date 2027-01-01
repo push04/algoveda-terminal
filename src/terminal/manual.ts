@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { listSymbols, readBars } from "../data/store.js";
+import { lockedDay } from "../engine.js";
 import type { Bar } from "../types.js";
 import { dataDir } from "./market.js";
 
@@ -31,7 +32,8 @@ export function settle(a: Account, bars: (s: string) => Bar[]) {
   const still: Order[] = [];
   // sells first, so their money can pay for the buys of the same morning
   for (const o of [...a.open].sort((x, y) => (x.side === y.side ? x.id - y.id : x.side === "sell" ? -1 : 1))) {
-    const bar = bars(o.symbol).find((b) => b.t > o.placed);
+    // the first day it could trade: no buying while stuck at the upper limit, no selling at the lower
+    const bar = bars(o.symbol).find((b, i, all) => b.t > o.placed && (i === 0 || lockedDay(b, all[i - 1].c) !== (o.side === "buy" ? 1 : -1)));
     if (!bar) { still.push(o); continue; }
     const held = a.holdings[o.symbol] ?? { qty: 0, cost: 0 };
     const value = bar.o * o.qty;

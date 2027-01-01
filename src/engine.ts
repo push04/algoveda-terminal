@@ -74,6 +74,16 @@ function addDays(d: string, n: number): string {
   return x.toISOString().slice(0, 10);
 }
 
+/**
+ * A day with one single price, 1.8% or more from the last close, is a share stuck at its daily price limit: at the
+ * upper one nobody sells, at the lower one nobody buys. Returns 1, -1, or 0 for an ordinary day.
+ */
+export function lockedDay(bar: Bar, prevClose: number): number {
+  if (bar.h - bar.l > bar.c * 1e-4) return 0;
+  const move = bar.c / prevClose - 1;
+  return move >= 0.018 ? 1 : move <= -0.018 ? -1 : 0;
+}
+
 export class Engine {
   readonly cfg: EngineConfig;
   readonly cost: CostModel;
@@ -158,6 +168,12 @@ export class Engine {
     delete this.state.positions[pos.symbol];
   }
 
+  /** 1 if the share sat at its upper limit all day, -1 at its lower limit, 0 if it could be traded both ways. */
+  private lockedOn(sym: string, date: string): number {
+    const i = this.idxOf(sym, date);
+    return i > 0 ? lockedDay(this.universe.get(sym)![i], this.universe.get(sym)![i - 1].c) : 0;
+  }
+
   /** Advance one trading day: fill pending orders at the open, run stops, mark to market. */
   step(date: string): EquityPoint {
     this.today = date;
@@ -175,9 +191,14 @@ export class Engine {
       }
       if (o.side === "sell") {
         const pos = st.positions[o.symbol];
-        if (pos) this.closePosition(pos, bar.o, date, o.reason ?? "signal");
+        if (pos && this.lockedOn(o.symbol, date) < 0) remaining.push(o); // no buyers all day: try again tomorrow
+        else if (pos) this.closePosition(pos, bar.o, date, o.reason ?? "signal");
       } else {
         if (st.positions[o.symbol]) continue;
+        if (this.lockedOn(o.symbol, date) > 0) {
+          st.journal.push({ t: date, kind: "skip", symbol: o.symbol, side: "buy", note: "locked at its upper limit: nobody was selling" });
+          continue;
+        }
         const price = bar.o * (1 + this.slip());
         let qty = Math.min(o.qty, Math.floor(st.cash / (price * 1.004)));
         while (qty > 0 && qty * price + orderCost(this.cost, "buy", qty * price) > st.cash) qty--;
@@ -210,7 +231,7 @@ export class Engine {
     // 2) protective stops / targets, gap-aware; stop wins if both hit the same bar (conservative)
     for (const pos of Object.values(st.positions)) {
       const bar = this.barOf(pos.symbol, date);
-      if (!bar) continue;
+      if (!bar || this.lockedOn(pos.symbol, date) < 0) continue;
       if (pos.stop !== undefined && bar.l <= pos.stop) {
         this.closePosition(pos, bar.o <= pos.stop ? bar.o : pos.stop, date, bar.o <= pos.stop ? "stop_gap" : "stop");
       } else if (pos.takeProfit !== undefined && bar.h >= pos.takeProfit) {

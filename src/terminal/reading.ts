@@ -1,5 +1,5 @@
 // A language model's reading of headlines and stored prices. It reads and summarises; it places no orders.
-// Every view it gives is written down so that SCORE can later show how often it was right.
+// Every view it gives is written down so that VIEWS can later show how often it was right.
 import fs from "node:fs";
 import path from "node:path";
 import { BENCH, bars, companyNames, latestDate, readJson, rowFor, ret, sectors, snapshot } from "./market.js";
@@ -120,12 +120,12 @@ export const READING: Fn[] = [
           { label: "Price it saw", value: f(data.close ?? NaN), note: data.asOf },
         ] },
         table([col("kind", "", "text"), col("line", "", "text")], [...o.reasons.map((line) => ({ kind: "Reason", line })), ...o.risks.map((line) => ({ kind: "Risk", line })), { kind: "Wrong if", line: o.wrongIf }]),
-        text("Not advice, and not yet shown to be better than chance. It is written down, and SCORE will show how these views turn out."),
+        text("Not advice, and not yet shown to be better than chance. It is written down, and VIEWS will show how these views turn out."),
       ] };
     },
   },
   {
-    code: "SCORE", usage: "SCORE", help: "How often the model's recorded views were right, and requests used today",
+    code: "VIEWS", usage: "VIEWS", help: "How often the model's recorded views were right, and requests used today",
     run: () => {
       const all = recorded();
       const cache = new Map<string, ReturnType<typeof bars>>();

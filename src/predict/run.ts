@@ -212,8 +212,9 @@ const GROUPS: Record<string, string[]> = {
   METALS: ["GOLD", "SILVER"],
 };
 
-// these close after India does (15:30 IST), so on day D only their earlier sessions are known
-const LATE = new Set([...GROUPS.US_STOCKS, ...GROUPS.EUROPE, ...GROUPS.OIL, ...GROUPS.METALS, "DOLLAR", "US10Y", "USVIX", "USDINR"]);
+// Only these have finished by India's close (15:30 IST). Every other series, and any added later, counts as still
+// trading: on day D only its earlier sessions are known.
+const DONE_BY_CLOSE = new Set([...GROUPS.ASIA, "INDIAVIX", "BANKNIFTY"]);
 
 /** For each calendar day, the move of the latest session dated before it (carried over holidays, at most a week). */
 function lagged(ret: Map<string, number>): Map<string, number> {
@@ -255,7 +256,7 @@ export function loadGlobals(dir = "data_global", only?: string[]): GlobalSeries[
       if (Number.isFinite(v) && Number.isFinite(prev) && prev > 0) ret.set(t, (v / prev - 1) * 100);
       if (Number.isFinite(v)) prev = v;
     }
-    out.push({ name, ret: LATE.has(name) ? lagged(ret) : ret });
+    out.push({ name, ret: DONE_BY_CLOSE.has(name) ? ret : lagged(ret) });
   }
   // blend related markets into one block each so the model sees a handful of clear signals, not 25 near copies
   const byName = new Map(out.map((g) => [g.name, g]));

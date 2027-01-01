@@ -1,7 +1,7 @@
 // Local market data for the terminal: everything is read from the CSV files on this computer.
 import fs from "node:fs";
 import path from "node:path";
-import { listSymbols } from "../data/store.js";
+import { adjustGaps, listSymbols } from "../data/store.js";
 import { rsi, sma, realisedVol } from "../indicators.js";
 import type { Bar } from "../types.js";
 
@@ -41,7 +41,8 @@ export function bars(sym: string, n = 0, dir = dataDir()): Bar[] | null {
     const b = { t: p[0].slice(0, 10), o: o < 0 ? close : +p[o], h: h < 0 ? close : +p[h], l: l < 0 ? close : +p[l], c: close, v: v < 0 ? 0 : +p[v] || 0 };
     if (b.c > 0) out.push(b);
   }
-  return out;
+  // shares only: a split the source missed would read as a crash. World series and the index have no splits
+  return o < 0 || sym === BENCH ? out : adjustGaps(out);
 }
 
 export interface Row {

@@ -443,4 +443,4 @@ export async function runCommand(input: string, loaded?: string): Promise<Result
 }
 
 export const symbolList = () => listSymbols(dataDir()).sort();
-export const functionList = () => FNS.map(({ code, usage, help }) => ({ code, usage, help }));
+export const functionList = () => FNS.map(({ code, aliases = [], usage, help }) => ({ code, aliases, usage, help }));

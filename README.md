@@ -282,10 +282,11 @@ The pipeline itself uses the modelling, portfolio and TA-Lib ones; the rest are 
 | POI, PRED, OWN, RES, WX | Participant positions in index derivatives; event odds; insider and large holder filings; result filings; farm belt rain |
 | COT, CBRT, FRED, ECFC | Futures positioning, central bank rates, US series, economic forecasts |
 | RISK, SIZE | Value at risk, stress and limit breaches; position size from `config/risk.json` |
-| NA, BRIEF, SCORE | News reading, a five day view of one stock, and how past views turned out |
+| NA, BRIEF, VIEWS | News reading, a five day view of one stock, and how past views turned out |
+| SCORE | What each prediction list said and what then happened |
 
 `npm run schedule` runs the evening job daily at 19:00 (`npm run unschedule` removes it).
-NA, BRIEF and SCORE use Gemini when `GEMINI_API_KEY` is set in `.env`. Free tier limits are low and Google may use free tier requests for training. NSE MCP data is never sent to it.
+NA and BRIEF use Gemini when `GEMINI_API_KEY` is set in `.env`. Free tier limits are low and Google may use free tier requests for training. NSE MCP data is never sent to it.
 
 Command line runs read real prices from `data500` unless `ALGOVEDA_DATA` names another folder.
 
