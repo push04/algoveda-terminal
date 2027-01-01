@@ -128,6 +128,9 @@ steps.push({ name: "Big-move lists", ok: moves.code === 0, detail: /big-move lis
 // results figures and the two lists held for a month
 const month = await run(["-u", "-W", "ignore", "-m", "quant.kaggle_factors", "lists"], process.platform === "win32" ? "python" : "python3", { PYTHONPATH: path.resolve("research_py"), PYTHONIOENCODING: "utf-8" });
 steps.push({ name: "Monthly lists", ok: month.code === 0, detail: /monthly lists .*/.exec(month.out)?.[0].slice(0, 120) ?? lastLine(month.out) });
+// whether the market itself is falling: shown and recorded only, nothing is bought or sold on it
+const brake = await run(["-u", "-W", "ignore", "-m", "quant.brake"], process.platform === "win32" ? "python" : "python3", { PYTHONPATH: path.resolve("research_py"), PYTHONIOENCODING: "utf-8" });
+steps.push({ name: "Market brake", ok: brake.code === 0, detail: /market brake .*/.exec(brake.out)?.[0] ?? lastLine(brake.out) });
 progress("opening list");
 const opening = await run(["-u", "-W", "ignore", "-m", "quant.opening"], process.platform === "win32" ? "python" : "python3", { PYTHONPATH: path.resolve("research_py"), PYTHONIOENCODING: "utf-8" });
 steps.push({ name: "Opening list", ok: opening.code === 0, detail: lastLine(opening.out) });
