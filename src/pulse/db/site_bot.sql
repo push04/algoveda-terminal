@@ -254,9 +254,10 @@ begin
   select (array_agg(b.o order by b.at))[1], sum((b.h + b.l + b.c) / 3 * b.v) / nullif(sum(b.v), 0), max(b.h), min(b.l) into o, vwap, hi, lo
     from bot_bars(bot_chart(s, 'range=1d&interval=5m')) b where b.at::date = today and b.at <= (now() at time zone 'Asia/Kolkata') - interval '5 minutes';
   if o is null or vwap is null then return false; end if;
-  -- locked at a price limit: nobody is on the other side, so such a trade could not happen and teaches nothing
+  -- locked at a price limit: with the move nobody is on the other side to trade with, and against it the trade could be
+  -- opened but not closed again. Either way it could not happen as written down, and would teach something untrue
   move := (px / p.prev - 1) * 100;
-  if ((dir = -1 and px <= lo * 1.001 and move < 0) or (dir = 1 and px >= hi * 0.999 and move > 0))
+  if ((px <= lo * 1.001 and move < 0) or (px >= hi * 0.999 and move > 0))
      and (abs(abs(move) - 5) < 0.25 or abs(abs(move) - 10) < 0.25 or abs(abs(move) - 20) < 0.25) then return false; end if;
   select percentile_cont(0.5) within group (order by y.price / nullif(k.prev, 0) - 1) * 100 into mkt
     from bot_day y join bot_stocks k using (symbol) where y.day = today and y.priced_at > now() - interval '5 minutes';
@@ -313,10 +314,13 @@ begin
   perform bot_prices(wanted);
 
   -- what is open comes first: stops, breaking even, and the close of the day
-  for t in select b.*, d.price, d.priced_at from bot_trades b left join bot_day d on d.day = today and d.symbol = b.symbol where b.exit is null loop
+  for t in select b.*, d.price, d.priced_at, k.prev from bot_trades b left join bot_day d on d.day = today and d.symbol = b.symbol left join bot_stocks k on k.symbol = b.symbol where b.exit is null loop
     if t.day < today then perform bot_close(t.id, coalesce(t.price, t.last), 'Closed late: no price at the close');
     elsif t.price is null or t.priced_at < now() - fresh then
       if clock >= '15:35' then perform bot_close(t.id, t.last, 'Closed at the last price seen'); end if;
+    -- at the price limit there is nobody to trade with: it is tried again each minute, and counted at the limit after the close
+    elsif clock < '15:35' and paper_stuck(case t.side when 1 then 'sell' else 'buy' end, t.price, t.prev, t.price, t.price) then
+      update bot_trades set last = t.price where id = t.id;
     elsif (t.side = 1 and t.price <= t.stop) or (t.side = -1 and t.price >= t.stop) then perform bot_close(t.id, t.price, 'Stop reached');
     elsif clock >= '15:10' then perform bot_close(t.id, t.price, 'End of day');
     else

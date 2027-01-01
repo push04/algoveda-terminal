@@ -88,6 +88,13 @@ create or replace function paper_live(q paper_quotes) returns boolean language s
     else extract(isodow from now() at time zone 'Asia/Kolkata') < 6 and (now() at time zone 'Asia/Kolkata')::time between '09:15' and '15:30' end, false)
 $$;
 
+-- stuck at the day's price limit: nobody sells at the upper one and nobody buys at the lower one, so an order on that
+-- side waits. hi and lo are the day's own high and low; a price that has come off the limit trades again
+create or replace function paper_stuck(side text, px numeric, prev numeric, hi numeric, lo numeric) returns boolean language sql immutable as $$
+  select coalesce(case side when 'buy' then px >= hi else px <= lo end
+    and exists (select 1 from unnest(array[2, 5, 10, 20]) k where abs(px - prev * (1 + case side when 'buy' then k else -k end / 100.0)) <= greatest(0.06, px * 0.0012)), false)
+$$;
+
 drop function if exists paper_held(text);
 create or replace function paper_held(s text, who text) returns bigint language sql stable security definer set search_path = public as $$
   select coalesce(sum(case side when 'buy' then qty else -qty end), 0) from paper_orders where symbol = s and owner = who and status = 'filled'
@@ -167,6 +174,7 @@ begin
   if not found then return; end if;
   q := paper_fetch(o.symbol);
   if not paper_live(q) then return; end if;
+  if not paper_us(o.symbol) and paper_stuck(o.side, q.price, q.prev, q.high, q.low) then return; end if;
   if o.kind = 'limit' and not (case o.side when 'buy' then q.price <= o.trigger else q.price >= o.trigger end) then return; end if;
   if o.kind = 'stop' and not (case o.side when 'buy' then q.price >= o.trigger else q.price <= o.trigger end) then return; end if;
   -- a little worse than the quoted price, and about what delivery charges and taxes come to
