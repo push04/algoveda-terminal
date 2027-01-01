@@ -6,7 +6,14 @@ import { atTurn, nextSession } from "../strategies/guarded.js";
 import { BENCH, bars, readJson } from "./market.js";
 import { alike } from "./risk.js";
 import { LIST, PART, type SwingList } from "./swinglist.js";
-import { col, f, need, table, text, type Fn } from "./kit.js";
+import { col, f, need, table, text, type Block, type Fn } from "./kit.js";
+
+// what research_py/quant/nights.py writes: the sure calls of the evening, and the list made before the close
+const CALLS = "signals/direction_calls.json", NIGHT = "signals/night_list.json", NIGHTS = "state/night_record.jsonl";
+interface Call { symbol: string; chance: number }
+interface Calls { asOf: string; looked: number; open_up: Call[]; open_down: Call[]; close_up: Call[]; close_down: Call[] }
+interface NightList { asOf: string; at: string; looked: number; picks: { s: string; price: number; expected: number; cost: number; chance: number }[]; made?: number; market?: number }
+const nightRecord = () => (fs.existsSync(NIGHTS) ? fs.readFileSync(NIGHTS, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as NightList).filter((x) => x.made != null) : []);
 
 const kept = new Map<string, { at: number; value: unknown }>();
 /** A file read once, and again only after it has changed. */
@@ -142,6 +149,33 @@ export const SIGNS: Fn[] = [
     },
   },
   {
+    code: "CALLS", aliases: ["UPDOWN"], usage: "CALLS", help: "Shares the model is sure about for the next session: opens higher, closes higher or closes lower. Silent on all the others",
+    run: () => {
+      const c = cached<Calls>(CALLS);
+      if (!c) throw new Error("No calls yet. The evening run makes them.");
+      const part = (rows: Call[], title: string): Block => rows.length ? table([col("symbol", "Share", "sym"), col("chance", "Chance, %")], rows.slice(0, 25).map((r) => ({ ...r })), `${title}: ${rows.length} shares`) : text(`${title}: no share tonight.`);
+      return { title: "Up or down, only when sure", asOf: c.asOf, source: `the ${c.looked} most traded shares`, blocks: [
+        text("Most evenings most shares get no view, and that is the point. In testing on 2025-26, calls for the opening were right 77 times in 100 and calls for the next close 61, against 61 and 54 when it had to speak about every share."),
+        part(c.open_up, "Opens higher"), part(c.close_up, "Closes higher"), part(c.close_down, "Closes lower"),
+        text("An opening jump cannot be bought after it has happened, and shares that jump often give some back during the day. Use the lower list as a reason to wait before buying, and the opening list to avoid paying a high opening price."),
+      ] };
+    },
+  },
+  {
+    code: "NIGHT", usage: "NIGHT  or  NIGHT 100000", help: "Ten shares to hold for one night: made about 15:15, bought before the close, sold in the next opening auction. With its own record",
+    run: ({ args }) => {
+      const l = cached<NightList>(NIGHT), capital = Number(args[0] ?? 100000);
+      if (!(capital > 0)) throw new Error("Give your capital in rupees, for example NIGHT 100000");
+      const kept = nightRecord(), mean = (f: (x: NightList) => number) => kept.reduce((a, x) => a + f(x), 0) / kept.length;
+      return { title: "Overnight list", asOf: l?.asOf, source: "prices of that minute, the 500 most traded shares", blocks: [
+        text(l ? `Made at ${l.at} on ${l.asOf}. It can be bought only that afternoon, before the close.` : "No list yet. Press Overnight list on the Tonight page between 15:00 and 15:29."),
+        ...(l ? [table([col("s", "Share", "sym"), col("price", "Price then"), col("expected", "Expected by the opening", "pct"), col("cost", "Costs", "pct"), col("chance", "Opens higher, %", "int"), col("qty", "Shares to buy", "int")], l.picks.map((p) => ({ ...p, cost: -p.cost, qty: Math.floor(capital / 10 / p.price) })))] : []),
+        kept.length ? text(`Its own record since it began: ${kept.length} nights, ${mean((x) => x.made!).toFixed(2)}% a night after costs, every busy share ${mean((x) => x.market!).toFixed(2)}% before costs. Under about 60 nights this can still be luck.`) : text("Its own record: no night scored yet."),
+        text("In testing ten shares made about 0.12% a night after costs in 2025-26, and on real 15:25 prices 0.15% over 58 nights. The worst fall was 31%. If buying and selling costs twice as much as assumed, little is left. The sale must go in before 9:08 for the opening auction: five minutes after the opening the gain was gone. Practice money first."),
+      ] };
+    },
+  },
+  {
     code: "SWING", aliases: ["STOP"], usage: "TCS SWING  or  TCS SWING 5", help: "How far a share usually swings in a month, and how often a stop at your distance is hit by ordinary movement", symbol: true,
     run: ({ symbol, args }) => {
       const s = need(symbol), w = swings(), month = w?.month[s];
@@ -164,6 +198,6 @@ export const SIGNS: Fn[] = [
 /** For the front page, Tonight and the order form. */
 export function signs() {
   const w = swings();
-  return { confidence: confidence(), buyDays: buyDays(), swingList: cached<SwingList>(LIST), swings: w && { asOf: w.asOf, hits: w.hits, month: w.month }, brake: readJson<{ asOf: string; brake: boolean; since: string; over100: number }>("signals/brake.json"),
+  return { confidence: confidence(), buyDays: buyDays(), swingList: cached<SwingList>(LIST), calls: cached<Calls>(CALLS), night: cached<NightList>(NIGHT), swings: w && { asOf: w.asOf, hits: w.hits, month: w.month }, brake: readJson<{ asOf: string; brake: boolean; since: string; over100: number }>("signals/brake.json"),
     broken: linksNow().filter((l) => l.state === "broken").map((l) => `${l.name} with ${l.to}`) };
 }

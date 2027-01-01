@@ -156,6 +156,8 @@ const JOBS = {
   usNews: { label: "Getting US headlines", steps: () => [script("src/sync/us.ts")] },
   usPrices: { label: "Downloading fresh US prices", steps: () => [script("src/sync/us.ts", "--fresh")] },
   news: { label: "Getting headlines", steps: () => [script("src/terminal/news.ts")] },
+  // ten shares for one night, from the prices of this minute: refuses outside 15:00 to 15:29
+  nightlist: { label: "Making the overnight list", steps: () => [{ cmd: py, args: ["-u", "-W", "ignore", "-m", "quant.nights", "live"] }] },
   refresh: { label: "Downloading fresh prices", steps: () => [tsx("fetch", "--workers", "4")] },
   learn: { label: "Learning from the latest results", steps: () => [quant("all", "--fast", "--sample-every", "4"), quant("all", "--target", "y_gap1", "--fast", "--sample-every", "4")] },
   picks: { label: "Building tonight's shortlist", steps: () => [quant("today", "--fast"), quant("today", "--target", "y_gap1", "--fast")] },

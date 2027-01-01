@@ -143,6 +143,9 @@ steps.push({ name: "Swing list", ok: swings.code === 0, detail: /swing list .*/.
 progress("opening list");
 const opening = await run(["-u", "-W", "ignore", "-m", "quant.opening"], process.platform === "win32" ? "python" : "python3", { PYTHONPATH: path.resolve("research_py"), PYTHONIOENCODING: "utf-8" });
 steps.push({ name: "Opening list", ok: opening.code === 0, detail: lastLine(opening.out) });
+// says up or down only when it is sure, and puts the tested night model's shares in the opening list
+const nights = await run(["-u", "-W", "ignore", "-m", "quant.nights"], process.platform === "win32" ? "python" : "python3", { PYTHONPATH: path.resolve("research_py"), PYTHONIOENCODING: "utf-8" });
+steps.push({ name: "Up or down calls", ok: nights.code === 0, detail: /up or down .*/.exec(nights.out)?.[0] ?? lastLine(nights.out) });
 progress("scorecard");
 const card = await run(["-u", "-W", "ignore", "-m", "quant.scorecard"], process.platform === "win32" ? "python" : "python3", { PYTHONPATH: path.resolve("research_py"), PYTHONIOENCODING: "utf-8" });
 steps.push({ name: "Scorecard", ok: card.code === 0, detail: /scorecard: .*/.exec(card.out)?.[0] ?? lastLine(card.out) });

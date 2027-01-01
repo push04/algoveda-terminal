@@ -89,7 +89,7 @@ const Signs = (() => {
   let now = null;
   const day = (t) => new Date(`${t}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
   async function load() { try { const r = await (await fetch("/api/signs")).json(); if (!r.error) now = r; } catch { /* the pages do without */ } }
-  const trust = (c) => (c ? `<div class="note-box ${c.level === "low" ? "bad" : ""}"><b>Trust in the opening forecast: ${esc(c.level)}.</b> ${esc(c.why[0].toUpperCase() + c.why.slice(1))}. ${c.level === "low" ? "On days like this its first five shares opened no higher than the market. Treat the list as a list to read about." : ""} <span class="mute">Type LINKS in the Terminal for the markets behind it.</span></div>` : "");
+  const trust = (c) => (c ? `<div class="note-box ${c.level === "low" ? "bad" : ""}"><b>Trust in the opening forecast: ${esc(c.level)}.</b> ${esc(c.why[0].toUpperCase() + c.why.slice(1))}. ${c.level === "low" ? "In testing the list earned about half as much on days like this." : ""} <span class="mute">Type LINKS in the Terminal for the markets behind it.</span></div>` : "");
   const buyDays = (b) => (b ? [b.turn ? "Now" : "Not now", `${day(b.from)} to ${day(b.to)}: since 2009 the market rose mostly around the turn of the month${now?.brake?.brake ? ". The market brake is on, so more risk" : ""}`] : null);
   /** In 100 months, how many reach a stop this far down by ordinary movement: the same sum as src/terminal/signs.ts. */
   function hit(stop, month, hits) {
@@ -119,7 +119,19 @@ const Signs = (() => {
       <div class="card">${rows ? `<table><tr><th>Share</th><th>Close</th><th>Usual swing in a month</th><th>Sell if it closes under</th></tr>${rows}</table>` : '<div class="empty">No share broke out today.</div>'}</div>
       <p class="hint">In testing fewer than half of the trades made money, and the worst fall was about 20%. Type SETUPS and your capital in the Terminal for the number of shares.</p>`;
   }
+  /** Calls for the next session, only where the model is sure, and the list for one night. */
+  function calls() {
+    const c = now?.calls, n = now?.night;
+    const part = (rows, title, none) => `<div><h3>${title} <span class="mute">${rows.length || ""}</span></h3>${rows.length ? `<table>${rows.slice(0, 10).map((r) => `<tr><td class="sym">${esc(r.symbol)}</td><td>${num(r.chance, 0)} in 100</td></tr>`).join("")}</table>` : `<p class="mute">${none}</p>`}</div>`;
+    return `${c ? `<h2>Up or down, only when sure</h2>
+      <p class="hint">Made from prices to ${esc(c.asOf)}. Of the ${c.looked} most traded shares, only these get a view. In testing on 2025-26 the opening calls were right 77 times in 100 and the closing calls 61. An opening jump cannot be bought once it has happened.</p>
+      <div class="card grid g3">${part(c.open_up, "Opens higher", "No sure call tonight.")}${part(c.close_up, "Closes higher", "No sure call tonight.")}${part(c.close_down, "Closes lower", "No sure call tonight.")}</div>` : ""}
+      <h2>Overnight list: bought before the close, sold at the next opening</h2>
+      <p class="hint">Ten shares, made from the prices of that minute. Press the button between 15:00 and 15:29 on a trading day. In testing it made about 0.12% a night after costs in 2025-26, with a worst fall of 31%; if costs are twice as high, little is left. It places no orders. Use practice money until its own record is at least 60 nights long.</p>
+      <p><button type="button" data-job="nightlist">Overnight list</button></p>
+      ${n ? `<div class="card"><p class="mute">Made at ${esc(n.at)} on ${esc(n.asOf)}</p><table><tr><th>Share</th><th>Price then</th><th>Expected by the opening</th><th>Costs</th></tr>${n.picks.map((p) => `<tr><td class="sym">${esc(p.s)}</td><td>${num(p.price)}</td><td>${num(p.expected)}%</td><td>${num(p.cost)}%</td></tr>`).join("")}</table></div>` : ""}`;
+  }
   load();
   setInterval(load, 10 * 60_000);
-  return { trust: (c) => trust(c ?? now?.confidence), buyDays: (b) => buyDays(b ?? now?.buyDays), stops, swingList, now: () => now };
+  return { trust: (c) => trust(c ?? now?.confidence), buyDays: (b) => buyDays(b ?? now?.buyDays), stops, swingList, calls, now: () => now };
 })();

@@ -31,6 +31,7 @@ button svg{width:15px;height:15px}
 .jobbar{border:1px solid var(--line2);border-left:3px solid var(--amber);background:var(--amberbg);padding:8px 12px;margin-bottom:12px;font-size:12.5px}
 .jobbar pre{margin:6px 0 0;max-height:140px;overflow:auto;font:11.5px/1.4 var(--num);white-space:pre-wrap;color:#4a4130}
 .grid{display:grid;gap:10px}
+.g3{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
 .g4{grid-template-columns:repeat(auto-fit,minmax(175px,1fr))}
 .g2{grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr))}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:12px 14px}
