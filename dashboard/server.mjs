@@ -17,6 +17,7 @@ import { marketMap } from "../src/terminal/heat.ts";
 import { events } from "../src/terminal/events.ts";
 import { answerQuestion, desk, reviewDangers, tagSoon, writeNote } from "../src/terminal/analyst.ts";
 import { roomy, signs, stopHit, swings } from "../src/terminal/signs.ts";
+import { dropFund, makeFund, plan, readWish, savedFunds } from "../src/terminal/fund.ts";
 import { canSync, pushSnapshot } from "../src/sync/snapshot.ts";
 import { LESSONS, HOW_TO_READ } from "../src/terminal/lessons.ts";
 import { manualView, placeOrder, cancelOrder, resetManual } from "../src/terminal/manual.ts";
@@ -366,6 +367,25 @@ function handle(req, res) {
   }
   if (url.pathname === "/api/desk") {
     try { tagSoon(); return send(200, JSON.stringify(desk())); } catch (e) { return send(200, JSON.stringify({ error: e.message })); }
+  }
+  // the fund builder: a plan follows the form, a fund is made with a button. It places no orders
+  if (url.pathname === "/api/fund" && req.method === "POST") {
+    let body = "";
+    req.on("data", (c) => (body = (body + c).slice(0, 4000)));
+    req.on("end", async () => {
+      try {
+        const b = JSON.parse(body || "{}");
+        if (b.action === "plan") return send(200, JSON.stringify(plan(readWish(b))));
+        if (b.action === "make") await makeFund(readWish(b));
+        else if (b.action === "drop") dropFund(String(b.id ?? ""));
+        else throw new Error("Unknown request.");
+        send(200, JSON.stringify({ funds: savedFunds() }));
+      } catch (e) { send(200, JSON.stringify({ error: e.message })); }
+    });
+    return;
+  }
+  if (url.pathname === "/api/fund") {
+    try { return send(200, JSON.stringify({ funds: savedFunds() })); } catch (e) { return send(200, JSON.stringify({ error: e.message })); }
   }
   if (url.pathname === "/api/news") {
     tagSoon();

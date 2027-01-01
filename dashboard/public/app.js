@@ -20,6 +20,7 @@ const SECTIONS = [
   { label: "Portfolio & orders", icon: I.wallet, pages: ["paper", "portfolio"] },
   { label: "Terminal", icon: I.results, pages: ["terminal"] },
   { label: "Ask Gemini", icon: I.brain, pages: ["desk"] },
+  { label: "Fund builder", icon: I.wallet, pages: ["fund"] },
   { label: "News & filings", icon: I.data, pages: ["news"] },
   { label: "Stock ideas", icon: I.today, pages: ["today", "leaders", "risky"] },
   { label: "Track record", icon: I.results, pages: ["results", "learning"] },
@@ -742,6 +743,7 @@ const VIEWS = {
   risky: ["Risky shares", "Shares that have shot up, and what happened to others like them", viewRisky, ["pumps"]],
   news: ["News & filings", "Headlines, company filings, metals and the daily briefing", viewNews, []],
   desk: ["Ask Gemini", "Gemini explains the day, answers questions and looks for dangers. It never places orders", () => Desk.view(), []],
+  fund: ["Fund builder", "A basket of shares, gold and cash for your amount, time and risk, from our own tested data", () => Fund.view(), []],
   learn: ["Learn", "What each reading means, what followed it, and where to see it", null, []],
   terminal: ["Terminal", "Type a stock, then a function. HELP lists them all", null, ["daily", "refresh", "news", "forecast"]],
   today: ["Tonight", "Stocks to look at before tomorrow's open", viewToday, ["daily", "forecast", "picks"]],
@@ -825,6 +827,6 @@ document.addEventListener("click", (e) => {
   if (b && !busy) runJob(b.dataset.job);
 });
 window.addEventListener("hashchange", render);
-function start() { fetch("/api/job").then((r) => r.json()).then((j) => { if (j.id && !busy) watchJob(j.id); }).catch(() => {}); load(); render(); if (isHome()) loadHome(); if (location.hash === "#paper") loadPaper(); if (location.hash === "#news") loadNews(); if (location.hash === "#risky") loadRisky(); if (location.hash === "#leaders") loadLeaders(); if (location.hash === "#desk") Desk.load(); }
+function start() { fetch("/api/job").then((r) => r.json()).then((j) => { if (j.id && !busy) watchJob(j.id); }).catch(() => {}); load(); render(); if (isHome()) loadHome(); if (location.hash === "#paper") loadPaper(); if (location.hash === "#news") loadNews(); if (location.hash === "#risky") loadRisky(); if (location.hash === "#leaders") loadLeaders(); if (location.hash === "#desk") Desk.load(); if (location.hash === "#fund") Fund.load(); }
 $("#brand").innerHTML = `${I.mark.replace("<svg", '<svg width="30" height="30"')}<span>Algoveda</span>`;
 setInterval(() => { if (!busy && !document.activeElement?.closest("form")) load(); }, 60000);
