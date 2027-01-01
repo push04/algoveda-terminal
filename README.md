@@ -2,7 +2,7 @@
 
 A terminal and research engine for Indian equities that runs on your own computer: stock lookup and screening, charts, headlines, strategy backtests, forecasts with a graded track record, and paper trading.
 
-> Research tooling, not investment advice. It places **no real orders**: there is deliberately no broker connection.
+> Research tooling, not investment advice. It places **no real orders** by itself. One dashboard panel can open Zerodha Kite with an order filled in, and only you can confirm it there.
 
 ## Where it stands (29 December 2026)
 
