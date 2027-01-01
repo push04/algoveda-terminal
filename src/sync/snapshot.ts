@@ -89,21 +89,28 @@ function modelPicks() {
   const read = (file: string) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
   const symbols = (list?: { symbol: string }[]) => (list ?? []).slice(0, 10).map((x) => x.symbol);
   const movers = read("signals/movers.json"), forecast = read("signals/forecast_today.json"), crash = read("state/crash.json");
-  return { asOf: movers?.asOf ?? forecast?.asOf, rise: (movers?.picks ?? []).slice(0, 20).map((x: { symbol: string }) => x.symbol), opening: symbols(forecast?.byGap), fall: (crash?.next ?? []).slice(0, 10) };
+  const older = (x?: { asOf?: string }) => !!movers?.asOf && (x?.asOf ?? "") < movers.asOf;
+  return { asOf: movers?.asOf ?? forecast?.asOf, rise: (movers?.picks ?? []).slice(0, 20).map((x: { symbol: string }) => x.symbol),
+    // a list whose own job failed is left out, not shown under the date of the newer one
+    opening: older(forecast) ? [] : symbols(forecast?.byGap), fall: older(crash) ? [] : (crash?.next ?? []).slice(0, 10) };
 }
+
+/** A warning made from prices more than five days old says nothing about tomorrow. */
+const recent = (asOf?: string) => !!asOf && Date.now() - Date.parse(asOf) < 5 * 86400_000;
 
 /** The models' warnings, as the dashboard tags them: symbols only. */
 export function modelWarnings() {
   const text = (file: string) => { try { return fs.readFileSync(file, "utf8"); } catch { return ""; } };
   let crash: { asOf?: string; third?: string[]; tenth?: string[]; avoid?: string[]; next?: string[] } = {};
   try { crash = JSON.parse(text("state/crash.json")); } catch { /* not worked out yet */ }
+  if (!recent(crash.asOf)) crash = {};
   // this morning's list of shares expected to fall, kept by the morning job: one row a share, day first
   const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
   const weak = [...new Set(text("state/morning_record.csv").split(/\r?\n/).map((l) => l.split(",")).filter((r) => r[0] === today).map((r) => r[3]!))];
-  // shares the big-move model says to leave alone; a list more than five days old says nothing about tomorrow
+  // shares the big-move model says to leave alone
   let moves: { asOf?: string; down?: { symbol: string }[] } = {};
   try { moves = JSON.parse(text("signals/bigmoves.json")); } catch { /* not worked out yet */ }
-  const fall = moves.asOf && Date.now() - Date.parse(moves.asOf) < 5 * 86400_000 ? (moves.down ?? []).map((r) => r.symbol) : [];
+  const fall = recent(moves.asOf) ? (moves.down ?? []).map((r) => r.symbol) : [];
   return { fall, fallAsOf: moves.asOf, asOf: crash.asOf, third: crash.third ?? [], tenth: crash.tenth ?? [], avoid: crash.avoid ?? [], next: crash.next ?? [], weak, weakDay: today };
 }
 

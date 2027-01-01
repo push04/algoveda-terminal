@@ -1,6 +1,7 @@
 "use strict";
 /* English is the key; Hindi beside it. Company names, headlines and filing text stay as their source wrote them. */
 const HI = {
+  "Searching…": "खोज रहे हैं…", "Could not check for a new version just now. Try again in a few minutes.": "अभी नया संस्करण नहीं देखा जा सका। कुछ मिनट बाद फिर कोशिश करें।",
   "Home": "होम", "Portfolio": "पोर्टफ़ोलियो", "Trade": "ट्रेड", "Ideas": "सुझाव", "News": "ख़बरें", "Settings": "सेटिंग्स",
   "Practice money only": "सिर्फ़ अभ्यास का पैसा", "Sign in to Algoveda": "Algoveda में साइन इन करें",
   "Practice account. No real orders are placed.": "अभ्यास खाता। कोई असली ऑर्डर नहीं लगता।",

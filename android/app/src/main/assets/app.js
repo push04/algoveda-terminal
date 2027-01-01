@@ -546,7 +546,7 @@ async function reload(research = false, animate = false) {
   loading = true; $("#busy").hidden = false;
   const mine = session;
   try {
-    if (research || !data || !stocks?.length || Date.now() - researchAt > 600000) await loadResearch().catch((e) => toast(e.message));
+    if (research || !data || !stocks?.length || Date.now() - researchAt > 600000) await loadResearch().catch((e) => acct.account && toast(e.message));
     await loadAccount();
     if (mine !== session) return;
     // redrawing under someone's fingers would lose what they are typing
@@ -558,7 +558,10 @@ async function reload(research = false, animate = false) {
     if (research || Date.now() - liveAt > 60000) { await loadLive(); liveAt = Date.now(); draw(false); }
   } catch (e) {
     if (mine !== session) return;
-    if (e.message === "signed-out") signOut(); else toast(e.message);
+    if (e.message === "signed-out") signOut();
+    else if (acct.account) toast(e.message);
+    // opened without a connection: say so in place of the grey bars, and keep trying
+    else { drawn = ""; $("#view").innerHTML = `<div class="empty">${esc(said(e.message))}<br><button class="btn line gap" data-reload>${t("Try again")}</button></div>`; }
   } finally {
     loading = false; $("#busy").hidden = true;
     const next = again; again = null;
@@ -726,7 +729,10 @@ async function setExits(which, clear) {
 }
 async function checkUpdate() {
   try {
-    const release = await (await fetch("https://api.github.com/repos/push04/algoveda-terminal/releases/tags/app", { signal: AbortSignal.timeout(20000) })).json();
+    const answer = await fetch("https://api.github.com/repos/push04/algoveda-terminal/releases/tags/app", { signal: AbortSignal.timeout(20000) });
+    // while a new version is being put up there is none to find for a moment: that is not "you have the latest"
+    if (!answer.ok) return toast(t("Could not check for a new version just now. Try again in a few minutes."));
+    const release = await answer.json();
     const newest = Number(/build (\d+)/.exec(release.name ?? "")?.[1]);
     if (!(newest > phone.version())) return toast(t("You have the latest version."), true);
     if (await confirmAsk(t("A newer version is ready. Download it?"))) location.href = release.assets.find((a) => a.name.endsWith(".apk")).browser_download_url;
@@ -788,6 +794,7 @@ document.addEventListener("click", async (e) => {
   else if (d.battery !== undefined) phone.batterySettings();
   else if (d.update !== undefined) checkUpdate();
   else if (d.signout !== undefined) { if (await confirmAsk(t("Sign out of this phone?"))) signOut(); }
+  else if (d.reload !== undefined) { skeleton(); reload(true, true); }
   else if (d.retry !== undefined) openStock(open);
   else if (d.side !== undefined) { side = d.side; kind = "market"; if (side) drawOrder(true); else drawStock(true); }
   else if (d.hsort) { holdSort = d.hsort; render(); }
@@ -888,7 +895,9 @@ window.permissionChanged = () => { if (open === "*settings") drawSettings(); };
 
 let last = Date.now();
 setInterval(() => {
-  if (document.hidden || !acct.account || !token) return;
+  if (document.hidden) return;
+  if (!acct.account) { if (localStorage.getItem("refresh") && !$("#login") && !loading) reload(true, true); return; }
+  if (!token) return;
   if (!$("#sheet").hidden) return tick();
   if (tab === "home" || (tab === "more" && morePart === "bot")) loadBot();
   // every ten seconds in market hours, once a minute otherwise

@@ -244,7 +244,7 @@ function todayOn(h) {
 /** Holdings and closed sales, from the filled orders, at average cost including charges. */
 function book() {
   const held = new Map(), sales = [];
-  for (const o of acct.orders.filter((o) => o.status === "filled").sort((a, b) => a.filled_at.localeCompare(b.filled_at))) {
+  for (const o of acct.orders.filter((o) => o.status === "filled").sort((a, b) => a.filled_at.localeCompare(b.filled_at) || a.id - b.id)) {
     const h = held.get(o.symbol) ?? { qty: 0, cost: 0 };
     const value = o.qty * o.price, fee = Number(o.charges);
     if (o.side === "buy") { h.qty += o.qty; h.cost += value + fee; }

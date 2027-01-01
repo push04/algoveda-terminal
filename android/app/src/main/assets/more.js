@@ -145,6 +145,7 @@ function toggleDone(id) {
 let past = "", pastRows = null, pastAsked = 0;
 function pastList() {
   if (pastRows === null) return "";
+  if (pastRows === "wait") return `<p class="empty">${t("Searching…")}</p>`;
   if (pastRows === false) return `<p class="empty">${t("The search did not answer. Type again to retry.")}</p>`;
   return list(pastRows.map((r) => link(r.url, `<small>${esc(r.publisher)} · ${shortDay(r.at)}</small><b>${esc(r.title)}</b>`)), t("No headline found."));
 }
@@ -157,6 +158,9 @@ function searchPast(text) {
     const wanted = text.replace(/[*%_(),"\\]/g, " ").trim();
     let rows = null;
     if (wanted.length >= 3) {
+      // the first search of the day can take a few seconds
+      pastRows = "wait";
+      if ($("#past-rows")) $("#past-rows").innerHTML = pastList();
       try { rows = await api(`news_archive?select=at,publisher,title,url&title=ilike.${encodeURIComponent(`*${wanted}*`)}&order=at.desc&limit=40`); }
       catch { rows = false; }
     }
