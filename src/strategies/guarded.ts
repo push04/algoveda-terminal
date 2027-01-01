@@ -21,6 +21,25 @@ export function readBrake(file: string): [string, boolean][] {
   return rows.map((r): [string, boolean] => [r[t], r[on] === "True"]).sort((a, b) => a[0].localeCompare(b[0]));
 }
 
+const DAY = 864e5;
+const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const open = (ms: number, shut: Set<string>) => ![0, 6].includes(new Date(ms).getUTCDay()) && !shut.has(iso(ms));
+
+/** The next day the market opens, from the exchange's list of holidays. */
+export function nextSession(date: string, shut: Set<string>): string {
+  let ms = Date.parse(date) + DAY;
+  while (!open(ms, shut)) ms += DAY;
+  return iso(ms);
+}
+
+/** Is this session the last of its month, or one of the first four? Shares have risen mostly on those days (quant.month_turn). */
+export function atTurn(date: string, shut: Set<string>): boolean {
+  const days: string[] = [];
+  for (let ms = Date.parse(`${date.slice(0, 7)}-01`); iso(ms).slice(0, 7) === date.slice(0, 7); ms += DAY) if (open(ms, shut)) days.push(iso(ms));
+  const at = days.indexOf(date);
+  return at >= 0 && (at <= 3 || at === days.length - 1);
+}
+
 /** Place among the rest, 0 to 1, higher value higher place. */
 function places(values: number[]): number[] {
   const order = values.map((_, i) => i).sort((a, b) => values[a] - values[b]);
@@ -32,13 +51,16 @@ function places(values: number[]): number[] {
 export const guarded: StrategyDef = {
   name: "guarded",
   description: "20 steady risers (70%), a gold fund (30%), and no shares while the whole market is 2% under its 100 day average.",
-  defaults: { stockShare: 0.7, goldShare: 0.3, topN: 20, holdRank: 40, pool: 400, rebalance: "monthly", startOn: "", brakeFile: "state/brake_record.csv" },
+  defaults: { stockShare: 0.7, goldShare: 0.3, topN: 20, holdRank: 40, pool: 400, rebalance: "monthly", startOn: "", brakeFile: "state/brake_record.csv", turn: false, holidayFile: "state/holidays.json" },
   validate: (p) => num(p, "stockShare") + num(p, "goldShare") <= 1 && num(p, "holdRank") >= num(p, "topN"),
   create(p: Params, universe: Universe) {
     const ind = perSymbol(universe, (b) => closes(b));
     const isRebalance = rebalanceDays(universe, p.rebalance);
     const record = readBrake(String(p.brakeFile));
     const startOn = String(p.startOn ?? "");
+    // turn: shares are also held at the turn of the month while the brake is on
+    const turn = p.turn === true || p.turn === "true";
+    const shut = new Set<string>(turn && fs.existsSync(String(p.holidayFile)) ? JSON.parse(fs.readFileSync(String(p.holidayFile), "utf8")) as string[] : []);
 
     return {
       warmup: 250,
@@ -54,11 +76,11 @@ export const guarded: StrategyDef = {
         const held = shares.filter((s) => ctx.position(s));
         const brake = brakeOn(ctx.date, record);
         // "flat" also takes back a buy that is still waiting
-        if (brake === true) return [...out, ...shares.map((symbol) => ({ symbol, want: "flat" as const, reason: "market_brake" }))];
+        if (brake === true && !(turn && atTurn(nextSession(ctx.date, shut), shut))) return [...out, ...shares.map((symbol) => ({ symbol, want: "flat" as const, reason: "market_brake" }))];
         // no record for today: buy no shares, and leave what is held alone
         if (brake === undefined) return out;
-        const before = brakeOn(new Date(Date.parse(ctx.date) - 864e5).toISOString().slice(0, 10), record);
-        if (!isRebalance(ctx.date) && ctx.date !== startOn && before !== true) return out;
+        // made afresh once a month, and whenever it may hold shares and holds none
+        if (!isRebalance(ctx.date) && ctx.date !== startOn && held.length) return out;
 
         const rows: { sym: string; turn: number; rise: number; swing: number }[] = [];
         for (const sym of shares) {

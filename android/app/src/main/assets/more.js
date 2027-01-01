@@ -111,7 +111,7 @@ function newsScore() {
   const se = rates.length > 1 ? Math.sqrt(rates.reduce((a, r) => a + (r - mean) ** 2, 0) / (rates.length - 1) / rates.length) : 1;
   return { calls: count, days: rates.length, mean: mean * 100, verdict: count < 300 || rates.length < 30 ? "testing" : mean - 2 * se > 0.5 ? "pass" : "fail" };
 }
-const BOTS = { stocks: "Momentum stock picker", mix: "Stocks, gold and cash mix", lowloss: "Low-loss mix", guarded: "Risers, gold and market brake", highwin: "Small-gain seller", split: "Four-day split picker", model: "Weekly GPU model" };
+const BOTS = { stocks: "Momentum stock picker", mix: "Stocks, gold and cash mix", lowloss: "Low-loss mix", guarded: "Risers, gold and market brake", "guarded-turn": "Risers, gold, brake and month-turn", highwin: "Small-gain seller", split: "Four-day split picker", model: "Weekly GPU model" };
 const VERDICT = { pass: ["Passed", "pos"], fail: ["Failed", "neg"], testing: ["Testing", "mute"] };
 function recordScreen() {
   loadCalls();

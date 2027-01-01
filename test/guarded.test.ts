@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Engine } from "../src/engine.js";
-import { brakeOn, guarded } from "../src/strategies/guarded.js";
+import { atTurn, brakeOn, guarded, nextSession } from "../src/strategies/guarded.js";
 import { synthUniverse, flatBars } from "./helpers.js";
 import { sortedCalendar } from "../src/data/store.js";
 
@@ -57,4 +57,21 @@ test("guarded: nothing is ordered before its start day, so no open that has pass
   assert.ok(seen.slice(0, 11).every((x) => !x.gold && !x.shares));
   assert.ok(Object.values(eng.state.positions).every((p) => p.entryDate === cal[411]));
   assert.equal(seen[11].shares, 5);
+});
+
+test("guarded-turn: the turn of the month is known beforehand from the holiday list", () => {
+  const shut = new Set(["2027-03-31", "2027-04-02"]);
+  assert.equal(nextSession("2027-01-01", shut), "2027-01-04");
+  assert.deepEqual(["2027-01-01", "2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-28", "2027-01-29"].map((d) => atTurn(d, shut)), [true, true, true, true, false, false, true]);
+  assert.equal(atTurn("2027-03-30", shut), true); // the 31st is a holiday, so the 30th is the last session
+  assert.equal(atTurn("2027-04-07", shut), true); // 1, 5, 6, 7 April
+  assert.equal(atTurn("2027-04-08", shut), false);
+});
+
+test("guarded-turn: with the brake on, shares are held at the turn only", () => {
+  const none = path.join(os.tmpdir(), "no-holidays.json");
+  const { seen } = play(params(file(cal.map((t): [string, boolean] => [t, true])), { turn: true, holidayFile: none }), 400, 90);
+  const day = (x: { t: string }) => atTurn(x.t, new Set());
+  for (const x of seen.slice(2)) assert.equal(x.shares > 0, day(x), x.t);
+  assert.ok(seen.slice(2).some(day));
 });

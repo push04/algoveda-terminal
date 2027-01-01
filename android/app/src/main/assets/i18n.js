@@ -109,6 +109,7 @@ const HI = {
   "Stocks, gold and cash mix": "शेयर, सोना और नक़द",
   "Low-loss mix": "कम नुक़सान वाला मिश्रण",
   "Risers, gold and market brake": "चढ़ते शेयर, सोना और बाज़ार ब्रेक",
+  "Risers, gold, brake and month-turn": "चढ़ते शेयर, सोना, ब्रेक और महीने का मोड़",
   "Small-gain seller": "छोटे मुनाफ़े पर बेचने वाली",
   "Four-day split picker": "चार हिस्सों वाला चयन",
   "Weekly GPU model": "साप्ताहिक GPU मॉडल",
