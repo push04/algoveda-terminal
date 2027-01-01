@@ -66,8 +66,13 @@ def deals(update=False):
     if old is not None and not update:
         return old
     rows = []
-    start = "2021-01-01" if old is None else pd.to_datetime(old["day"]).max() + pd.Timedelta(days=1)
+    # a day that did not answer is asked for again on later runs, not skipped for good once a newer day is in
+    have = set() if old is None else set(pd.to_datetime(old["day"]))
+    start = pd.Timestamp("2021-01-01") if old is None else max(have) - pd.Timedelta(days=14)
+    missing = []
     for d in pd.bdate_range(start, dt.date.today()):
+        if d in have:
+            continue
         url = f"https://www.nseindia.com/api/historicalOR/bulk-block-short-deals?optionType=bulk_deals&from={d:%d-%m-%Y}&to={d:%d-%m-%Y}"
         for attempt in range(3):
             try:
@@ -76,13 +81,17 @@ def deals(update=False):
                 break
             except Exception:
                 time.sleep(3 * (attempt + 1))
+        else:
+            missing.append(f"{d:%d %b}")
         if d.day <= 3 and d.month in (1, 7):
             print(f"  deals to {d.date()}: {len(rows):,}", flush=True)
         time.sleep(0.25)
     x = pd.DataFrame(rows, columns=["day", "symbol", "client", "side", "qty", "price"])
     if old is not None:
-        x = pd.concat([old, x.astype({"day": str})]) if len(x) else old
+        x = pd.concat([old, x.astype({"day": str})]).sort_values("day", kind="stable") if len(x) else old
     x.to_csv(DEALS, index=False)
+    if missing:
+        print(f"  bulk deals: no answer for {', '.join(missing)}; asked for again next time", flush=True)
     return x
 
 

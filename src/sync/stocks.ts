@@ -41,7 +41,7 @@ fs.writeFileSync(input, JSON.stringify([...stale.map((s) => [s.symbol, `${s.symb
 fs.rmSync(output, { force: true });
 
 // sent as they arrive, so that a long run shows up on the website bit by bit and a cut one is not lost
-let sent = 0;
+let sent = 0, refused = false;
 async function send() {
   if (!fs.existsSync(output)) return;
   const lines = fs.readFileSync(output, "utf8").split("\n").slice(0, -1).slice(sent);
@@ -49,12 +49,13 @@ async function send() {
     const fresh = lines.slice(i, i + 200).map((l) => JSON.parse(l) as { symbol: string; body: object });
     // what was known before stays unless there is something newer
     const old = await db.from("stock_facts").select("symbol,body").in("symbol", fresh.map((r) => r.symbol));
-    if (old.error) { console.log(`not sent: ${old.error.message}`); return; }
+    if (old.error) { refused = true; console.log(`not sent: ${old.error.message}`); return; }
     const before = new Map((old.data as { symbol: string; body: object }[]).map((r) => [r.symbol, r.body]));
     const rows = fresh.map((r) => ({ symbol: r.symbol, body: { ...before.get(r.symbol), ...r.body }, at: new Date().toISOString() }));
     const { error } = await db.from("stock_facts").upsert(rows);
-    if (error) { console.log(`not sent: ${error.message}`); return; }
+    if (error) { refused = true; console.log(`not sent: ${error.message}`); return; }
     sent += rows.length;
+    refused = false; // an earlier failure was made good
   }
 }
 let sending = Promise.resolve();
@@ -64,4 +65,4 @@ const code = await new Promise<number>((done) => child.on("close", (c) => done(c
 clearInterval(timer);
 await sending.then(send);
 console.log(`company figures sent: ${sent} of ${stale.length + usStale.length}`);
-process.exit(code);
+process.exit(code || Number(refused));

@@ -5,6 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { dataDir, bars, BENCH } from "../terminal/market.js";
+import { holidays } from "../terminal/live.js";
+import { countSteps, lastSession, upTo } from "./checks.js";
 import { holder, mark, take } from "./lock.js";
 import { keepAwake } from "./awake.js";
 
@@ -48,13 +50,14 @@ keepAwake();
 
 // the dashboard button reads these lines to say how far the run has got
 let reached = 0;
+const TOTAL = countSteps(fs.readFileSync(fileURLToPath(import.meta.url), "utf8"));
 let stepFrom = Date.now();
 const progress = (name: string) => {
   // so that the log says where the time goes
   if (reached) note(`Step ${reached} took ${((Date.now() - stepFrom) / 60_000).toFixed(1)} minutes\n`);
   stepFrom = Date.now();
-  mark(LOCK, ++reached, 16, name);
-  note(`\nEvening step ${reached}/16: ${name}\n`);
+  mark(LOCK, ++reached, TOTAL, name);
+  note(`\nEvening step ${reached}/${TOTAL}: ${name}\n`);
 };
 
 const lastLine = (s: string) => s.trim().split(/\r?\n/).at(-1)?.slice(0, 200) ?? "";
@@ -65,7 +68,10 @@ progress("prices");
 const prices = await run(["src/cli.ts", "fetch", "--workers", "4"]);
 // the download ends with "Fetched ok/total"; a run where many failed is not a success
 const got = /Fetched (\d+)\/(\d+) \((\d+) failed\)/.exec(prices.out);
-const pricesOk = prices.code === 0 && !!got && Number(got[1]) >= 0.9 * Number(got[2]);
+// answered is not enough: an answer can end a day early, and every list after this would then be made from old prices
+const due = lastSession(Date.now(), await holidays().catch(() => []));
+const fresh = upTo(env.ALGOVEDA_DATA, due);
+const pricesOk = prices.code === 0 && !!got && Number(got[1]) >= 0.9 * Number(got[2]) && fresh.ok >= 0.8 * fresh.all;
 const newest = bars(BENCH, 1)?.[0]?.t ?? "none";
 
 progress("headlines");
@@ -74,14 +80,14 @@ const feeds = /(\d+) of (\d+) feeds failed/.exec(news.out);
 const newsOk = news.code === 0 && !!feeds && Number(feeds[1]) < Number(feeds[2]);
 
 const steps = [
-  { name: "Prices", ok: pricesOk, detail: got ? `${got[1]} of ${got[2]} updated, ${BENCH} now ends ${newest}` : lastLine(prices.out) },
+  { name: "Prices", ok: pricesOk, detail: got ? `${got[1]} of ${got[2]} updated, ${fresh.ok} reach ${due}, ${BENCH} now ends ${newest}` : lastLine(prices.out) },
   { name: "Headlines", ok: newsOk, detail: lastLine(news.out).replace(/^news: /, "") },
 ];
 // overnight world markets, then the opening forecasts that read them
 progress("world markets");
 const world = await run(["-u", "-m", "quant.global_data"], process.platform === "win32" ? "python" : "python3", { PYTHONPATH: path.resolve("research_py"), PYTHONIOENCODING: "utf-8" });
 const series = world.out.split("\n").filter((l) => / rows, /.test(l)).length;
-steps.push({ name: "World markets", ok: world.code === 0 && series > 0, detail: series ? `${series} series updated` : lastLine(world.out) });
+steps.push({ name: "World markets", ok: world.code === 0, detail: series ? `${series} series updated${/ FAILED /.test(world.out) ? `, ${world.out.match(/ FAILED /g)!.length} not` : ""}` : lastLine(world.out) });
 progress("forecasts");
 const forecast = await run(["src/cli.ts", "predict", "--with-costs"]);
 steps.push({ name: "Forecasts", ok: forecast.code === 0, detail: /Scored .*/.exec(forecast.out)?.[0] ?? lastLine(forecast.out) });
@@ -119,7 +125,7 @@ steps.push({ name: "Risk ratings", ok: rated.code === 0 && !!written, detail: (r
 progress("big-move lists");
 const moves = await run(["-u", "-W", "ignore", "-m", "quant.bigmoves", "--today"], process.platform === "win32" ? "python" : "python3", { PYTHONPATH: path.resolve("research_py"), PYTHONIOENCODING: "utf-8" });
 steps.push({ name: "Big-move lists", ok: moves.code === 0, detail: /big-move lists .*/.exec(moves.out)?.[0].slice(0, 120) ?? lastLine(moves.out) });
-// results figures and the two lists held for a month; part of this step, so the step count stays as it is
+// results figures and the two lists held for a month
 const month = await run(["-u", "-W", "ignore", "-m", "quant.kaggle_factors", "lists"], process.platform === "win32" ? "python" : "python3", { PYTHONPATH: path.resolve("research_py"), PYTHONIOENCODING: "utf-8" });
 steps.push({ name: "Monthly lists", ok: month.code === 0, detail: /monthly lists .*/.exec(month.out)?.[0].slice(0, 120) ?? lastLine(month.out) });
 progress("opening list");

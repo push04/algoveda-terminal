@@ -45,7 +45,9 @@ export async function pushUs(db: SupabaseClient) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const age = fs.existsSync("state/us.json") ? Date.now() - fs.statSync("state/us.json").mtimeMs : Infinity;
   if (process.argv.includes("--fresh") || age > 12 * 3600_000) {
-    spawnSync("python", ["-u", "-m", "quant.us"], { stdio: "inherit", env: { ...process.env, PYTHONPATH: path.resolve("research_py"), PYTHONIOENCODING: "utf-8" }, timeout: 20 * 60_000 });
+    const built = spawnSync("python", ["-u", "-m", "quant.us"], { stdio: "inherit", env: { ...process.env, PYTHONPATH: path.resolve("research_py"), PYTHONIOENCODING: "utf-8" }, timeout: 20 * 60_000 });
+    // the older prices are still sent, with their own date, but the run is not called a success
+    if (built.status !== 0) { console.log("US prices were not rebuilt: the earlier ones are kept"); process.exitCode = 1; }
   }
   if (!canSync()) { console.log("website not set up in .env, nothing sent"); process.exit(0); }
   const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -55,5 +57,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   await pushUs(db);
   console.log("US data sent");
-  process.exit(0);
+  process.exit();
 }

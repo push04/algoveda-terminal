@@ -1,6 +1,7 @@
 """Download global market series that are known before the Indian open (free, via yfinance).
 US session of day D ends about 1:30am IST on D+1, so it is safe to use for forecasting the open of D+1."""
 from __future__ import annotations
+import sys
 import warnings
 from pathlib import Path
 import pandas as pd
@@ -15,6 +16,7 @@ OUT = Path("data_global")
 
 def main(start="2018-06-01"):
     OUT.mkdir(exist_ok=True)
+    failed = 0
     for name, tk in SERIES.items():
         try:
             d = yf.download(tk, start=start, auto_adjust=False, progress=False)
@@ -27,8 +29,11 @@ def main(start="2018-06-01"):
             out.to_csv(OUT / f"{name}.csv", index=False)
             print(f"{name:10s} {tk:10s} {len(out)} rows, {out.t.iloc[0]} to {out.t.iloc[-1]}")
         except Exception as e:
+            failed += 1
             print(f"{name:10s} {tk:10s} FAILED {str(e)[:80]}")
+    return failed
 
 
 if __name__ == "__main__":
-    main()
+    # one or two missing is usual; more than a fifth is a failed run and must not pass for a good one
+    sys.exit(1 if main() > len(SERIES) / 5 else 0)

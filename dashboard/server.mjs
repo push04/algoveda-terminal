@@ -19,6 +19,7 @@ import { canSync, pushSnapshot } from "../src/sync/snapshot.ts";
 import { LESSONS, HOW_TO_READ } from "../src/terminal/lessons.ts";
 import { manualView, placeOrder, cancelOrder, resetManual } from "../src/terminal/manual.ts";
 import { liveQuotes, marketNow } from "../src/terminal/live.ts";
+import { holder } from "../src/jobs/lock.ts";
 import { cloudAction, cloudSymbols, cloudView, hasCloudAccount } from "../src/sync/account.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -112,7 +113,16 @@ async function phoneTick() {
 
 // ---- website ----
 let sendTimer = null;
-const sendSnapshot = () => pushSnapshot().catch((e) => console.error(`website sync: ${e.message}`));
+let sending = false;
+/** Once the program's files have changed, this copy of the code is old and would undo what newer code sent: the new code is run instead. */
+async function sendSnapshot() {
+  if (sending) return;
+  sending = true;
+  try {
+    if (codeTime() > STARTED_CODE) await run(process.execPath, ["--import", "tsx", "src/sync/snapshot.ts"], { cwd: root, env, windowsHide: true, timeout: 5 * 60_000 });
+    else await pushSnapshot();
+  } catch (e) { console.error(`website sync: ${e.message}`); } finally { sending = false; }
+}
 /** Soon after something changes; several changes close together are sent once. */
 function sendSoon() {
   if (!canSync()) return;
@@ -146,7 +156,7 @@ const JOBS = {
   refresh: { label: "Downloading fresh prices", steps: () => [tsx("fetch", "--workers", "4")] },
   learn: { label: "Learning from the latest results", steps: () => [quant("all", "--fast", "--sample-every", "4"), quant("all", "--target", "y_gap1", "--fast", "--sample-every", "4")] },
   picks: { label: "Building tonight's shortlist", steps: () => [quant("today", "--fast"), quant("today", "--target", "y_gap1", "--fast")] },
-  forecast: { label: "Forecasting tomorrow's openings", steps: () => [globals, tsx("predict")] },
+  forecast: { label: "Forecasting tomorrow's openings", steps: () => [globals, tsx("predict", "--with-costs")] },
   paper: { label: "Updating the practice portfolio", steps: paperSteps },
   // the very job the 7 pm timer runs; a failed step is listed on the overview rather than stopping the bar
   daily: { label: "Evening routine", steps: () => [{ ...script("src/jobs/evening.ts"), optional: true }] },
@@ -174,6 +184,9 @@ function startJob(name, custom) {
     const when = s == null ? "How long it has left is not known yet." : `About ${s < 90 ? `${s} seconds` : `${Math.round(s / 60)} minutes`} left.`;
     return { error: `"${j.label}" is still running. ${when}`, running };
   }
+  // the timer's evening run writes the same files. Asking for the evening routine itself is fine: it waits for that run
+  const evening = holder("state/evening.lock");
+  if (evening && name !== "daily") return { error: `The evening routine is running${evening.step ? ` (step ${evening.step} of ${evening.total}: ${evening.name})` : ""}. Try again when it has finished.` };
   const id = `${name}-${Date.now()}`;
   const job = { id, name, label: def.label, status: "running", log: "", started: Date.now() };
   jobs.set(id, job);

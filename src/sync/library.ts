@@ -17,6 +17,7 @@ const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_
 if (fs.existsSync("state/library.json")) {
   const { error } = await db.from("site_snapshot").upsert({ id: 3, updated_at: new Date().toISOString(), ...seal(JSON.parse(fs.readFileSync("state/library.json", "utf8")), siteSecret(process.env.SITE_USERNAME!, process.env.SITE_PASSWORD!)) });
   console.log(error ? `library not sent: ${error.message}` : "library sent");
+  if (error) process.exitCode = 1;
 }
 
 // headlines: all of them the first time, afterwards only the new ones
@@ -32,4 +33,4 @@ for (let i = 0; i < fresh.length; i += 2000) {
   if (error) throw new Error(`headlines: ${error.message}`);
 }
 console.log(`headlines added: ${fresh.length}`);
-process.exit(built.status ?? 0);
+process.exit(built.status || process.exitCode || 0);

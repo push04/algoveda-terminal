@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { Engine, lockedDay } from "../src/engine.js";
 import { loadGlobals } from "../src/predict/run.js";
+import { countSteps, lastSession, upTo } from "../src/jobs/checks.js";
 import { functionList } from "../src/terminal/functions.js";
 import { settle, type Account } from "../src/terminal/manual.js";
 import { bars } from "../src/terminal/market.js";
@@ -97,4 +98,32 @@ test("a practice order of your own waits while the share is stuck against it", (
   assert.equal(a.open.length, 1);
   settle(a, () => b);
   assert.equal(a.done[0].price, 112);
+});
+
+test("the evening job's total is the number of steps it really has", () => {
+  const source = fs.readFileSync("src/jobs/evening.ts", "utf8");
+  assert.equal(countSteps('progress("a");\n  progress("not at the start");\nprogress("b");\n'), 2);
+  assert.equal(countSteps(source), (source.match(/progress\("/g) ?? []).length, "a step hidden inside a block would not be counted");
+  assert.ok(!/\/16:|, 16, /.test(source));
+});
+
+test("yesterday's prices do not pass for today's after the close, nor before it, at a weekend or on a holiday", () => {
+  const at = (s: string) => Date.parse(`${s}+05:30`);
+  assert.equal(lastSession(at("2027-01-01T19:00:00"), []), "2027-01-01");
+  assert.equal(lastSession(at("2027-01-01T11:00:00"), []), "2026-12-31");
+  assert.equal(lastSession(at("2027-01-03T19:00:00"), []), "2027-01-01");
+  assert.equal(lastSession(at("2027-01-26T19:00:00"), ["2027-01-26"]), "2027-01-25");
+  assert.equal(lastSession(at("2027-01-05T02:00:00"), []), "2027-01-04");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "upto-"));
+  for (const [s, d] of [["A", "2027-01-01"], ["B", "2026-12-31"], ["C", "2027-01-01"]]) fs.writeFileSync(path.join(dir, `${s}.csv`), `t,o,h,l,c,v\n2026-12-30,1,1,1,1,1\n${d},1,1,1,1,1\n`);
+  assert.deepEqual(upTo(dir, "2027-01-01"), { ok: 2, all: 3 });
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("every forecast that replaces tonight's list takes the costs out first", () => {
+  for (const f of ["dashboard/server.mjs", "src/jobs/evening.ts"]) {
+    const calls = fs.readFileSync(f, "utf8").match(/[("]predict"[^)\]]*/g) ?? [];
+    assert.ok(calls.length, f);
+    for (const c of calls) assert.match(c, /--with-costs/, f);
+  }
 });

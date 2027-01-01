@@ -212,6 +212,7 @@ async function main() {
       };
       await Promise.all(Array.from({ length: workers }, worker));
       console.log(`Fetched ${ok}/${list.length} (${failed} failed). Everything else in the bot works offline from ${DATA_DIR}.`);
+      if (failed > ok) process.exitCode = 1;
       break;
     }
     case "info": {
