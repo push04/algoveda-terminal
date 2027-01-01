@@ -68,9 +68,9 @@
       "tone": "r"
     },
     {
-      "what": "Headlines naming one company (Nov to Dec 2026, 386 company days)",
-      "result": "Their tone matched the move 59% of the time before the market opened, but only 51% from the first price you could buy at (52% over five days).",
-      "verdict": "The price moves before you can",
+      "what": "Headlines naming one company (2019 to 2026, about 86,000 company days)",
+      "result": "Good or bad news moved the next opening the right way, before anyone could buy. After the opening, good words earned nothing. Shares with the worst wording fell behind the rest by about 0.5% over the next week, every year from 2022.",
+      "verdict": "A warning, not a tip",
       "tone": "r"
     }
   ]
