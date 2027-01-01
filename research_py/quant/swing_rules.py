@@ -44,13 +44,14 @@ def prepare(m: Market) -> dict:
             "gap up that held": (gap >= .03) & (m.o <= 1) & (busy >= 2)}
 
 
-def trade(m: Market, p: dict, entry: str, days: int, stop=None, target=None, trail=None, under=None, brake=None, places: int = PLACES, seed: int = 0, pool: int = 400, only=None, missed: float = 0) -> dict:
-    """One account, day by day. only: shares that may be bought that evening; missed: part of them left out by chance, to see how much is luck."""
+def trade(m: Market, p: dict, entry: str, days: int, stop=None, target=None, trail=None, under=None, brake=None, places: int = PLACES, seed: int = 0, pool: int = 400, only=None, missed: float = 0, order=None, add: bool = False) -> dict:
+    """One account, day by day. only: shares that may be bought that evening; missed: part of them left out by chance, to see how much is luck;
+    order: a score a day and share to choose by, in place of steady rise; add: buys as much again once a share is up by its usual monthly swing."""
     rng = np.random.default_rng(seed)
     first = 260 if str(m.t[0])[:4] == "2008" else int(np.searchsorted(m.t, pd.Timestamp("2020-01-01")))
     cash, held, line, done, inside = 1.0, {}, [], [], []
     worth = lambda: cash + sum(h["n"] * h["last"] for h in held.values())
-    sell, buy = [], []
+    sell, buy, more = [], [], []
     for i in range(first, len(m.t)):
         opens = m.adj[i] * m.o[i]
         for j in sell:  # a share that does not trade is sold on the day it does; one gone for good is written down by half
@@ -72,7 +73,14 @@ def trade(m: Market, p: dict, entry: str, days: int, stop=None, target=None, tra
                 if spend > total / places * .3:
                     held[j] = {"n": spend * (1 - COST / 200) / opens[j], "paid": opens[j], "at": i, "best": opens[j], "last": opens[j]}
                     cash -= spend
-        sell, buy = [], []
+        for j in more:
+            h = held.get(j)
+            spend = min(total / places, cash)
+            if h and spend > total / places * .3 and m.traded[i, j] and np.isfinite(opens[j]) and not (m.shut[i, j] and m.ret[i, j] > 0):
+                n = spend * (1 - COST / 200) / opens[j]
+                h["paid"], h["n"], h["added"] = (h["paid"] * h["n"] + opens[j] * n) / (h["n"] + n), h["n"] + n, True
+                cash -= spend
+        sell, buy, more = [], [], []
         cash *= 1 + CASH / 250
         out = brake is not None and brake[i] == 0
         for j, h in held.items():
@@ -83,6 +91,8 @@ def trade(m: Market, p: dict, entry: str, days: int, stop=None, target=None, tra
             if (out or i - h["at"] + 1 >= days or (stop and c <= h["paid"] * (1 - stop)) or (target and c >= h["paid"] * (1 + target)) or i >= m.gone[j]
                     or (trail and c <= h["best"] * (1 - trail * np.nan_to_num(p["swing"][i, j], nan=.1))) or (under and c < p["avg"][under][i, j])):
                 sell.append(j)
+            elif add and "added" not in h and c >= h["paid"] * (1 + np.nan_to_num(p["swing"][i, j], nan=.1)):
+                more.append(j)
         line.append(worth())
         inside.append(1 - cash / line[-1])
         free = places - len(held) + len(sell)
@@ -95,7 +105,7 @@ def trade(m: Market, p: dict, entry: str, days: int, stop=None, target=None, tra
             if entry == "random":
                 u = rng.permutation(u)
             else:
-                good = rank(p["year"][i, u]) + .5 * rank(-p["vol"][i, u])
+                good = rank(p["year"][i, u]) + .5 * rank(-p["vol"][i, u]) if order is None else np.nan_to_num(order[i, u], nan=-1e9)
                 u = u[np.argsort(-good)]
                 if entry != "strongest risers":
                     u = u[p[entry][i, u]]
@@ -105,7 +115,7 @@ def trade(m: Market, p: dict, entry: str, days: int, stop=None, target=None, tra
     years = c.groupby(c.index.year).last()
     return {"a_year": ((c.iloc[-1] / c.iloc[0]) ** (365.25 / (c.index[-1] - c.index[0]).days) - 1) * 100, "worst": float((c / c.cummax()).min() - 1) * 100, "sharpe": (r.mean() * 250 - CASH) / (r.std() * 250 ** .5),
             "trades": len(done), "won": (d[:, 0] > 0).mean() * 100, "each": d[:, 0].mean() * 100, "kept": d[:, 1].mean(), "a_day": r.mean() * 100, "days1": (r >= .01).mean() * 100,
-            "years": {int(y): round(v * 100) for y, v in (years / years.shift(1).fillna(c.iloc[0]) - 1).items()}, "curve": c, "inside": float(np.mean(inside)) * 100}
+            "years": {int(y): round(v * 100) for y, v in (years / years.shift(1).fillna(c.iloc[0]) - 1).items()}, "curve": c, "inside": float(np.mean(inside)) * 100, "in": pd.Series(inside, index=c.index)}
 
 
 def part(job: tuple[str, list]) -> list[dict]:
