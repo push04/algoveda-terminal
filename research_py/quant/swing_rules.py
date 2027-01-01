@@ -44,9 +44,11 @@ def prepare(m: Market) -> dict:
             "gap up that held": (gap >= .03) & (m.o <= 1) & (busy >= 2)}
 
 
-def trade(m: Market, p: dict, entry: str, days: int, stop=None, target=None, trail=None, under=None, brake=None, places: int = PLACES, seed: int = 0, pool: int = 400, only=None, missed: float = 0, order=None, add: bool = False) -> dict:
+def trade(m: Market, p: dict, entry: str, days: int, stop=None, target=None, trail=None, under=None, brake=None, places: int = PLACES, seed: int = 0, pool: int = 400, only=None, missed: float = 0, order=None, add: bool = False, when: str = "open") -> dict:
     """One account, day by day. only: shares that may be bought that evening; missed: part of them left out by chance, to see how much is luck;
-    order: a score a day and share to choose by, in place of steady rise; add: buys as much again once a share is up by its usual monthly swing."""
+    order: a score a day and share to choose by, in place of steady rise; add: buys as much again once a share is up by its usual monthly swing;
+    when: buys at the next "open", at the "next close", at the "same close" unless p["ended_high"] (no sellers), or "wait": at the
+    next open if it opens lower, else at that day's close."""
     rng = np.random.default_rng(seed)
     first = 260 if str(m.t[0])[:4] == "2008" else int(np.searchsorted(m.t, pd.Timestamp("2020-01-01")))
     cash, held, line, done, inside = 1.0, {}, [], [], []
@@ -71,7 +73,9 @@ def trade(m: Market, p: dict, entry: str, days: int, stop=None, target=None, tra
             if j not in held and m.traded[i, j] and np.isfinite(opens[j]) and not (m.shut[i, j] and m.ret[i, j] > 0):
                 spend = min(total / places, cash)
                 if spend > total / places * .3:
-                    held[j] = {"n": spend * (1 - COST / 200) / opens[j], "paid": opens[j], "at": i, "best": opens[j], "last": opens[j]}
+                    late = when == "next close" or (when == "wait" and opens[j] > m.adj[i - 1, j])
+                    at = m.adj[i, j] if late else opens[j]
+                    held[j] = {"n": spend * (1 - COST / 200) / at, "paid": at, "at": i, "best": at, "last": at}
                     cash -= spend
         for j in more:
             h = held.get(j)
@@ -110,6 +114,14 @@ def trade(m: Market, p: dict, entry: str, days: int, stop=None, target=None, tra
                 if entry != "strongest risers":
                     u = u[p[entry][i, u]]
             buy = [j for j in u if j not in held][:free + 3]
+            if when == "same close":
+                for j in [j for j in buy if not p["ended_high"][i, j] and not m.shut[i, j]][:max(0, places - len(held))]:
+                    spend = min(line[-1] / places, cash)
+                    if spend > line[-1] / places * .3:
+                        c = m.adj[i, j]
+                        held[j] = {"n": spend * (1 - COST / 200) / c, "paid": c, "at": i, "best": c, "last": c}
+                        cash -= spend
+                buy = []
     c, d = pd.Series(line, index=m.t[first:]), np.array(done or [(0, 0)])
     r = c.pct_change().dropna()
     years = c.groupby(c.index.year).last()

@@ -17,7 +17,7 @@ import pandas as pd
 STORE = Path("state/scorecard.json")
 OUT = Path("signals/scorecard.json")
 # what past tests (2022-2026, each year scored by a model that saw only earlier years) say to expect
-EXPECTED = {"opening": {"openedUp": 71, "closedUp": 47}}
+EXPECTED = {"opening": {"openedUp": 74, "closedUp": 47}, "sure: opens higher": {"openedUp": 77}, "sure: closes higher": {"closedUp": 55}, "sure: closes lower": {"closedUp": 38}}
 COST = 0.31  # buying and selling the same day, per cent
 MONTH_COST = 0.40  # buying, then selling a month later
 BUY = ("rise", "big rise", "opening", "day")  # lists read as "these will rise"; the others say what to leave alone
@@ -67,6 +67,9 @@ def todays_lists() -> list[dict]:
     moves = on_time("signals/bigmoves.json")
     if moves:
         out += [{"list": name, "asOf": moves["asOf"], "symbols": [r["symbol"] for r in moves[key]]} for name, key in (("big rise", "up"), ("big fall", "down"))]
+    calls = on_time("signals/direction_calls.json")
+    if calls:
+        out += [{"list": name, "asOf": calls["asOf"], "symbols": [r["symbol"] for r in calls[key]]} for name, key in (("sure: opens higher", "open_up"), ("sure: closes higher", "close_up"), ("sure: closes lower", "close_down"))]
     factors = on_time("signals/factors.json")
     if factors:
         out += [{"list": name, "asOf": factors["asOf"], "symbols": factors["picks"][key], "hold": MONTH}
