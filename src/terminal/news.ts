@@ -6,6 +6,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import Parser from "rss-parser";
 import { companyNames, readJson } from "./market.js";
+import { keepHeadlines } from "./archive.js";
 
 /** `about` is the feed's summary, or a round-up's whole text: the companies it names are often only there. */
 export interface Story { source: string; title: string; link: string; at: string; about?: string }
@@ -138,6 +139,8 @@ export async function refreshNews() {
   // write then rename: the dashboard and a scheduled run may both be reading it
   fs.writeFileSync(path.resolve(`state/news.json.${process.pid}`), JSON.stringify(kept));
   fs.renameSync(path.resolve(`state/news.json.${process.pid}`), path.resolve("state/news.json"));
+  // a full disk must not stop the headlines themselves
+  try { keepHeadlines(kept); } catch (e) { console.warn(`headlines not added to the archive: ${e instanceof Error ? e.message : e}`); }
   console.log(`news: ${kept.length} stored (${byLink.size - before} new), ${failed} of ${due.length} feeds failed. Company names known: ${Object.keys(companyNames()).length}`);
 }
 

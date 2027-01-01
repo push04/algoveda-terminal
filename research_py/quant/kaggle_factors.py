@@ -162,6 +162,17 @@ def strong_results(d: pd.DataFrame, now: pd.DataFrame) -> list[str]:
     return now[(now.since_results <= 10) & (now.reaction >= hard)].sort_values("reaction", ascending=False).s.head(30).tolist()
 
 
+def plain(x) -> str:
+    """JSON that JavaScript can read too: it refuses a whole file for one NaN."""
+    def clean(v):
+        if isinstance(v, dict):
+            return {k: clean(w) for k, w in v.items()}
+        if isinstance(v, (list, tuple)):
+            return [clean(w) for w in v]
+        return None if isinstance(v, float) and not np.isfinite(v) else v
+    return json.dumps(clean(x), indent=1)
+
+
 def lists():
     """The two monthly lists that need no GPU, from the newest prices and results: for the evening run."""
     results.main()
@@ -173,7 +184,7 @@ def lists():
     out = json.loads(stored.read_text()) if stored.exists() else {}
     picks = {"momentum": now.sort_values("momentum", ascending=False).s.head(30).tolist(), "strong results": strong_results(d, now)}
     out.update(asOf=str(d.t.max().date()), picks=picks)
-    stored.write_text(json.dumps(out, indent=1))
+    stored.write_text(plain(out))
     print(f"monthly lists after {d.t.max():%d %b}: momentum " + ", ".join(picks["momentum"][:8]) + f"; strong results {len(picks['strong results'])} shares")
 
 
@@ -215,7 +226,7 @@ def score():
     now = d[d.t == d.t.max()].copy()
     picks = {n: now.sort_values(n, ascending=False).s.head(30).tolist() for n in ("momentum", "both21", "momentum + model")}
     picks["strong results"] = strong_results(d, now)
-    Path("signals/factors.json").write_text(json.dumps({"asOf": str(d.t.max().date()), "report": report, "picks": picks}, indent=1))
+    Path("signals/factors.json").write_text(plain({"asOf": str(d.t.max().date()), "report": report, "picks": picks}))
     print(f"\nlists after {d.t.max():%d %b}: " + json.dumps({k: v[:12] for k, v in picks.items()}))
 
 

@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from . import swing
 from .bench import Market, brakes, middle, read, tables
 from .scorecard import exchange_files
 
@@ -38,7 +39,12 @@ def main() -> None:
     if len(files) < DAYS:
         raise SystemExit(f"brake: only {len(files)} daily files, {DAYS} are needed")
     with ProcessPoolExecutor(3) as ex:
-        got = state(Market(tables(pd.concat(list(ex.map(read, files, chunksize=40)), ignore_index=True))))
+        m = Market(tables(pd.concat(list(ex.map(read, files, chunksize=40)), ignore_index=True)))
+    got = state(m)
+    try:
+        print(f"expected swings written for {swing.write(m)} shares")
+    except Exception as e:  # noqa: BLE001 - the brake matters more, and is still written
+        print(f"expected swings not written: {e}")
     OUT.write_text(json.dumps(got, indent=1))
     old = pd.read_csv(RECORD) if RECORD.exists() else pd.DataFrame()
     new = pd.concat([old[old.asOf != got["asOf"]] if len(old) else old, pd.DataFrame([got])])
