@@ -18,6 +18,10 @@ STORE = Path("state/scorecard.json")
 OUT = Path("signals/scorecard.json")
 # what past tests (2022-2026, each year scored by a model that saw only earlier years) say to expect
 EXPECTED = {"opening": {"openedUp": 71, "closedUp": 47}}
+COST = 0.31  # buying and selling the same day, per cent
+MONTH_COST = 0.40  # buying, then selling a month later
+BUY = ("rise", "big rise", "opening", "day")  # lists read as "these will rise"; the others say what to leave alone
+MONTH = 21
 
 
 def clean(s: str) -> str:
@@ -44,6 +48,10 @@ def todays_lists() -> list[dict]:
     moves = read("signals/bigmoves.json")
     if moves:
         out += [{"list": name, "asOf": moves["asOf"], "symbols": [r["symbol"] for r in moves[key]]} for name, key in (("big rise", "up"), ("big fall", "down"))]
+    factors = read("signals/factors.json")
+    if factors:
+        out += [{"list": name, "asOf": factors["asOf"], "symbols": factors["picks"][key], "hold": MONTH}
+                for name, key in (("month: momentum", "momentum"), ("month: strong results", "strong results")) if factors["picks"].get(key)]
     return [x for x in out if x["symbols"]]
 
 
@@ -97,8 +105,35 @@ def summarise(rows: list[dict], last: int = 20) -> list[dict]:
     for name in dict.fromkeys(r["list"] for r in rows):
         mine = sorted((r for r in rows if r["list"] == name), key=lambda r: r["on"])[-last:]
         mean = lambda pick: round(sum(pick(r) for r in mine) / len(mine), 2)
-        out.append({"list": name, "days": len(mine), **{k: mean(lambda r: r[k]) for k in ("openedUp", "closedUp", "up4", "down4", "avgDay")},
+        bought = {"net": round(mean(lambda r: r["openToClose"]) - COST, 2), "edge": round(mean(lambda r: r["openToClose"] - r["market"]["openToClose"]) - COST, 2)} if name.replace(" (old)", "") in BUY else {}
+        out.append({"list": name, "days": len(mine), **bought, **{k: mean(lambda r: r[k]) for k in ("openedUp", "closedUp", "up4", "down4", "avgDay")},
                     "marketDay": mean(lambda r: r["market"]["avgDay"]), "expected": EXPECTED.get(name)})
+    return out
+
+
+def monthly(kept: list[dict], files: dict[str, Path]) -> list[dict]:
+    """Lists meant to be held a month: bought at the next open, sold 21 sessions on (or, so far, at the newest close).
+    The first list of each month of each kind counts. Splits are no price move: each day is measured from its own previous close."""
+    days, loaded, out, seen = list(files), {}, [], set()
+    for x in sorted((x for x in kept if x.get("hold") == MONTH), key=lambda x: x["asOf"]):
+        if (x["list"], x["asOf"][:7]) in seen:
+            continue
+        seen.add((x["list"], x["asOf"][:7]))
+        span = [t for t in days if t > x["asOf"]][:MONTH]
+        if not span:
+            continue
+        for t in span:
+            if t not in loaded:
+                loaded[t] = day_of(files[t])
+        growth = 1 + loaded[span[0]]["intra"] / 100
+        for t in span[1:]:
+            growth = growth * (1 + loaded[t]["day"].reindex(growth.index).fillna(0) / 100)
+        held = (growth - 1) * 100
+        mine = held[held.index.isin([clean(s) for s in x["symbols"]])]
+        every = held[held.index.isin(loaded[span[0]].index[loaded[span[0]]["value"] >= 5e7])]
+        if len(mine):
+            out.append({"list": x["list"], "asOf": x["asOf"], "sessions": len(span), "done": len(span) == MONTH, "n": int(len(mine)),
+                        "net": round(float(mine.mean()) - MONTH_COST, 2), "edge": round(float(mine.mean() - every.mean()) - MONTH_COST, 2)})
     return out
 
 
@@ -111,10 +146,14 @@ def main() -> None:
     kept += [x for x in todays_lists() if (x["list"], x["asOf"]) not in seen and x["asOf"] >= newest_file]
     STORE.parent.mkdir(exist_ok=True)
     STORE.write_text(json.dumps({"lists": kept}), encoding="utf-8")
-    rows = score(kept, files)
+    rows = score([x for x in kept if x.get("hold") != MONTH], files)
     OUT.parent.mkdir(exist_ok=True)
-    OUT.write_text(json.dumps({"rows": rows, "summary": summarise(rows)}, allow_nan=False), encoding="utf-8")
+    OUT.write_text(json.dumps({"rows": rows, "summary": summarise(rows), "monthly": monthly(kept, files)}, allow_nan=False), encoding="utf-8")
     print(f"scorecard: {len(kept)} lists kept, {len(rows)} scored")
+    print("  scoreboard (bought at the open, sold at the close, after costs, against all busy shares):")
+    for r in summarise(rows):
+        if "edge" in r:
+            print(f"    {r['list']:18s} {r['days']:3d} days: {r['net']:+.2f}% a day, {r['edge']:+.2f}% against all shares")
     newest = max((r["on"] for r in rows), default=None)
     for r in (r for r in rows if r["on"] == newest):
         print(f"  {r['list']:15s} on {r['on']}: {r['n']:3d} shares, opened higher {r['openedUp']:.0f}%, closed up {r['closedUp']:.0f}%, average {r['avgDay']:+.2f}% (market {r['market']['avgDay']:+.2f}%)")

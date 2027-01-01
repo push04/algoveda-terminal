@@ -1,6 +1,8 @@
 // Index charts through the day and a price for every Nifty 100 share, for the live panel.
 // The website gets the same shape from the database function in src/pulse/db/site_map.sql.
 
+import { fyersQuotes } from "../sources/fyers.js";
+
 export interface IndexLine { key: string; name: string; last: number; pct: number; t: number[]; c: number[] }
 export interface MarketMap { at: string; indices: IndexLine[]; sectors: IndexLine[]; world: IndexLine[]; stocks: Record<string, [number, number]> }
 
@@ -43,6 +45,8 @@ export async function marketMap(shares: string[], get: Fetch = yahoo, now = Date
   const indices = named(INDICES, index), sectors = named(SECTORS, other), world = named(WORLD, other);
   const got = Object.assign({}, ...parts) as Record<string, Spark>;
   const stocks = Object.fromEntries(shares.flatMap((s) => { const l = line(got[`${s}.NS`]); return l ? [[s, [l.last, l.pct] as [number, number]]] : []; }));
+  // a share Yahoo left out is asked of FYERS, if signed in there
+  if (get === yahoo) for (const [s, q] of Object.entries(await fyersQuotes(shares.filter((s) => !stocks[s])))) stocks[s] = [q.price, round(q.change)];
   if (!indices.length && !Object.keys(stocks).length) {
     if (cache) return cache.body;
     throw new Error("Live prices are not answering just now.");

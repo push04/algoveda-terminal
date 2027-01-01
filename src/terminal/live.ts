@@ -1,5 +1,6 @@
 // What is trading right now: the two indices, whether the market is open, and live prices for named shares.
 import { getJson } from "../sources/http.js";
+import { fyersQuotes } from "../sources/fyers.js";
 import { nseSymbol } from "./market.js";
 
 export interface Quote { price: number; prev: number; change: number; at: string; open?: number; high?: number }
@@ -108,13 +109,16 @@ async function nse(symbol: string): Promise<Quote | null> {
   return null;
 }
 
-/** NSE first; Yahoo only when NSE does not answer. */
+/** NSE first; FYERS when NSE does not answer; Yahoo, which runs late, last. */
 export async function liveQuotes(symbols: string[]): Promise<Record<string, Quote>> {
   const list = [...new Set(symbols)].slice(0, 120);
   const got: (Quote | null)[] = [];
   // a few at a time, so as not to look like a flood
   for (let i = 0; i < list.length; i += 8) {
-    got.push(...(await Promise.all(list.slice(i, i + 8).map((s) => nse(nseSymbol(s)).catch(() => yahoo(`${nseSymbol(s)}.NS`).catch(() => null))))));
+    const few = list.slice(i, i + 8);
+    const own = await Promise.all(few.map((s) => nse(nseSymbol(s)).catch(() => undefined)));
+    const spare = await fyersQuotes(few.filter((_, j) => own[j] === undefined).map(nseSymbol));
+    got.push(...(await Promise.all(few.map((s, j) => (own[j] !== undefined ? own[j]! : spare[nseSymbol(s)] ?? yahoo(`${nseSymbol(s)}.NS`).catch(() => null))))));
   }
   return Object.fromEntries(list.flatMap((s, i) => (got[i] ? [[s, got[i]!]] : [])));
 }

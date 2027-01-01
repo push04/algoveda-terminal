@@ -66,6 +66,11 @@ create or replace function bot_bars(c jsonb) returns table (at timestamp, o nume
 $$;
 
 -- before the open: each busy share's usual daily range and usual early volume, from a month of 15-minute bars
+-- shares the computer's model says not to buy
+create table if not exists bot_avoid (symbol text primary key, asof date not null);
+alter table bot_avoid enable row level security;
+revoke all on bot_avoid from anon, authenticated;
+
 create or replace function bot_prep(many int default 40) returns int language plpgsql security definer set search_path = public as $$
 declare s record; done int := 0; today date := (now() at time zone 'Asia/Kolkata')::date; x record;
 begin
@@ -127,6 +132,35 @@ begin
 end $$;
 
 -- the latest price of many shares, twenty to a request; a price more than ten minutes old is not stored
+-- the day's FYERS sign-in, put here by the computer; used for prices Yahoo did not give
+create table if not exists fyers_token (id int primary key default 1, app text not null, token text not null, expires timestamptz not null);
+alter table fyers_token enable row level security;
+revoke all on fyers_token from anon, authenticated;
+
+create or replace function bot_fyers(shares text[]) returns int language plpgsql security definer set search_path = public, extensions as $$
+declare k fyers_token; r extensions.http_response; batch text; i int; n int; total int := 0; today date := (now() at time zone 'Asia/Kolkata')::date;
+begin
+  select * into k from fyers_token where id = 1 and expires > now();
+  if not found then return 0; end if;
+  perform http_set_curlopt('CURLOPT_TIMEOUT_MS', '3500');
+  -- the free plan allows 50 requests a minute, shared with the computer: at most 10 from here
+  for i in 0 .. least(9, (coalesce(array_length(shares, 1), 0) - 1) / 50) loop
+    begin
+      select string_agg('NSE%3A' || replace(s, '&', '%26') || '-EQ', '%2C') into batch from unnest(shares[i * 50 + 1 : i * 50 + 50]) s;
+      continue when batch is null;
+      r := http(('GET', 'https://api-t1.fyers.in/data/quotes?symbols=' || batch, array[http_header('Authorization', k.app || ':' || k.token)], null, null)::http_request);
+      insert into bot_day (day, symbol, price, priced_at)
+      select today, regexp_replace(q ->> 'n', '^NSE:|-EQ$', '', 'g'), (q -> 'v' ->> 'lp')::numeric, now() from jsonb_array_elements(r.content::jsonb -> 'd') q
+      where q ->> 's' = 'ok' and (q -> 'v' ->> 'lp')::numeric > 0 and to_timestamp((q -> 'v' ->> 'tt')::bigint) > now() - interval '10 minutes'
+      on conflict (day, symbol) do update set price = excluded.price, priced_at = now();
+      get diagnostics n = row_count; total := total + n;
+    exception when others then null;
+    end;
+  end loop;
+  return total;
+end $$;
+revoke all on function bot_fyers(text[]) from public, anon, authenticated;
+
 create or replace function bot_prices(shares text[]) returns void language plpgsql security definer set search_path = public, extensions as $$
 declare r extensions.http_response; batch text; i int; today date := (now() at time zone 'Asia/Kolkata')::date;
 begin
@@ -143,6 +177,8 @@ begin
     exception when others then null;
     end;
   end loop;
+  perform bot_fyers(array(select s from unnest(shares) s where not exists
+    (select 1 from bot_day d where d.day = today and d.symbol = s and d.priced_at > now() - interval '1 minute')));
 end $$;
 
 create or replace function bot_close(tid bigint, px numeric, reason text) returns void language sql security definer set search_path = public as $$
@@ -237,6 +273,12 @@ begin
   take := st.active and m.id is not null and score > 0 and qty >= 1
     -- not chased: buying a share already 6% up lost 0.4 to 0.8% a trade in tests, surge or no surge
     and not (dir = 1 and move >= 6)
+    -- not bought: on the newest list of shares likely to fall hard (sent by the computer each evening)
+    -- a rule that has lost on the money already put on it (30 trades over 10 days or more, in the last 60) gets no more;
+    -- its signals are still followed and learned from
+    and not exists (select 1 from bot_trades h where h.rule = r and h.side = dir and h.taken and h.exit is not null and h.day >= today - 60
+      having count(*) >= 30 and count(distinct h.day) >= 10 and avg(h.pnl / nullif(h.qty * h.entry, 0)) <= 0)
+    and not (dir = 1 and exists (select 1 from bot_avoid a where a.symbol = s and a.asof >= today - 5))
     and (select count(*) from bot_trades where taken and exit is null) < 10
     and (select count(*) from bot_trades where taken and day = today) < 15
     and (select coalesce(sum(coalesce(pnl, bot_trades.qty * side * (last - entry))), 0) from bot_trades where taken and day = today) > -st.day_loss

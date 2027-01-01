@@ -104,7 +104,17 @@ export function modelWarnings() {
   let moves: { asOf?: string; down?: { symbol: string }[] } = {};
   try { moves = JSON.parse(text("signals/bigmoves.json")); } catch { /* not worked out yet */ }
   const fall = moves.asOf && Date.now() - Date.parse(moves.asOf) < 5 * 86400_000 ? (moves.down ?? []).map((r) => r.symbol) : [];
-  return { fall, asOf: crash.asOf, third: crash.third ?? [], tenth: crash.tenth ?? [], avoid: crash.avoid ?? [], next: crash.next ?? [], weak, weakDay: today };
+  return { fall, fallAsOf: moves.asOf, asOf: crash.asOf, third: crash.third ?? [], tenth: crash.tenth ?? [], avoid: crash.avoid ?? [], next: crash.next ?? [], weak, weakDay: today };
+}
+
+/** The automatic trader runs in the database, so the shares it must not buy are put there. */
+export async function sendAvoid(db: ReturnType<typeof database>, w: ReturnType<typeof modelWarnings>) {
+  if (w.fall.length) {
+    const { error } = await db.from("bot_avoid").upsert(w.fall.map((symbol) => ({ symbol, asof: w.fallAsOf })));
+    if (error) throw new Error(error.message);
+  }
+  const old = await db.from("bot_avoid").delete().lt("asof", w.fall.length ? w.fallAsOf! : "9999-01-01");
+  if (old.error) throw new Error(old.error.message);
 }
 
 /** How the likely-risers list has done on the days it could be checked, beside every share that traded much. */
@@ -114,6 +124,14 @@ export function listRecord() {
     const mean = (f: (r: (typeof rows)[number]) => number) => rows.reduce((s, r) => s + f(r), 0) / rows.length;
     return rows.length ? { days: rows.length, list: mean((r) => r.openToClose), market: mean((r) => r.market.openToClose) } : null;
   } catch { return null; }
+}
+
+/** Each list read as "these will rise": after costs, against every busy share on the same days. */
+export function scoreboard() {
+  try {
+    const x = JSON.parse(fs.readFileSync("signals/scorecard.json", "utf8")) as { summary: { list: string; days: number; net?: number; edge?: number }[] };
+    return x.summary.filter((r) => r.edge !== undefined && !r.list.endsWith("(old)")).map(({ list, days, net, edge }) => ({ list, days, net: net!, edge: edge! }));
+  } catch { return []; }
 }
 
 export async function pushSnapshot() {
@@ -128,6 +146,7 @@ export async function pushSnapshot() {
     risky: riskyShares(),
     warnings: modelWarnings(),
     listRecord: listRecord(),
+    scoreboard: scoreboard(),
     // the Learn page: sent with the rest, so that our own findings are only readable after signing in
     learn: { lessons: LESSONS, note: HOW_TO_READ },
     holidays: await holidays().catch(() => []),
@@ -138,6 +157,7 @@ export async function pushSnapshot() {
   Object.assign(snapshot, { impacts, seen });
   const { error } = await db.from("site_snapshot").upsert({ id: 1, updated_at: new Date().toISOString(), ...seal(snapshot, siteSecret(process.env.SITE_USERNAME!, process.env.SITE_PASSWORD!)) });
   if (error) throw new Error(error.message);
+  await sendAvoid(db, snapshot.warnings).catch((e) => console.log(`Avoid list not sent: ${(e as Error).message.slice(0, 160)}`));
   // the US figures and news, at most every half hour
   if (Date.now() - usSent > 30 * 60_000) {
     usSent = Date.now();

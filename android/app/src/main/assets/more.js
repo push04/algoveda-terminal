@@ -174,10 +174,21 @@ function suggestions() {
   if (!p?.rise?.length || !p.asOf) return "";
   const head = `<h2>${t("Suggested to buy")}</h2>`;
   if (Date.now() - Date.parse(p.asOf) > 5 * 86400000) return `${head}<p class="empty">${t("The newest list is from {0}: too old to suggest from. Your computer makes a new one each evening it is on.", shortDay(p.asOf))}</p>`;
-  const clear = p.rise.filter((s) => facts.has(s) && !warnings(s).length).slice(0, 5);
   const r = data.listRecord;
+  // a list that has trailed every share over thirty days or more is no longer suggested from
+  const trails = (data.scoreboard ?? []).find((x) => x.list === "rise" && x.days >= 30 && x.edge < 0);
+  if (trails) return `${head}<p class="empty">${t("Suggestions are off: over {0} days the list behind them did {1} against all busy shares, after costs.", trails.days, pct(trails.edge))}</p>${scores()}`;
+  const clear = p.rise.filter((s) => facts.has(s) && !warnings(s).length).slice(0, 5);
   return `${head}<p class="mute" style="font-size:12.5px">${t("From prices to {0}. Shares with any warning are left out.", shortDay(p.asOf))} ${r ? t("Checked on {0} days so far: bought at the open and sold at the close, this list made {1} on average, all busy shares {2}.", r.days, pct(r.list), pct(r.market)) : t("Not yet checked against what happened.")} ${t("In tests on 2022 to 2026 it did not make money that way.")}</p>
-    ${list(clear.map(priceRow), t("No share on the newest list is free of warnings."))}`;
+    ${list(clear.map(priceRow), t("No share on the newest list is free of warnings."))}${scores()}`;
+}
+
+const LISTS = { rise: "Likely risers", "big rise": "Big rise", opening: "Likely to open higher", day: "Likely to close higher" };
+function scores() {
+  const all = (data?.scoreboard ?? []).filter((x) => LISTS[x.list]);
+  if (!all.length) return "";
+  return `<details style="margin:10px 0"><summary>${t("How each list has done")}</summary><p class="mute" style="font-size:12.5px">${t("Bought at the open and sold at the close, after costs. The second figure is against all busy shares: below zero means choosing did not help.")}</p>
+    ${all.map((x) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0"><span>${t(LISTS[x.list])} <span class="mute">${t("{0} days", x.days)}</span></span><span><b class="${cls(x.net)}">${pct(x.net)}</b> · <b class="${cls(x.edge)}">${pct(x.edge)}</b></span></div>`).join("")}</details>`;
 }
 
 /* the automatic trader: it runs in the online database and has its own pretend money */

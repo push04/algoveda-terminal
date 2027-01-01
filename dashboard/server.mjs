@@ -308,6 +308,21 @@ function handle(req, res) {
     if (req.headers["sec-fetch-site"] !== "same-origin" || !hasCloudAccount()) return send(403, "Forbidden", "text/plain");
     return send(200, JSON.stringify({ user: process.env.SITE_USERNAME.trim().toLowerCase(), password: process.env.SITE_PASSWORD }));
   }
+  // the Zerodha Publisher key: not a secret (it travels in the order form), but kept on this computer
+  if (url.pathname === "/api/kite" && req.method === "POST") {
+    let body = "";
+    req.on("data", (c) => (body = (body + c).slice(0, 500)));
+    req.on("end", () => {
+      let key = "";
+      try { key = String(JSON.parse(body).key ?? "").trim(); } catch { /* refused below */ }
+      if (!/^[a-z0-9]{8,40}$/i.test(key)) return send(400, JSON.stringify({ error: "That does not look like an API key." }));
+      fs.mkdirSync(path.join(root, "state"), { recursive: true });
+      fs.writeFileSync(path.join(root, "state", "kite.json"), JSON.stringify({ key }));
+      send(200, JSON.stringify({ key }));
+    });
+    return;
+  }
+  if (url.pathname === "/api/kite") return send(200, JSON.stringify(read("state/kite.json") ?? {}));
   if (url.pathname === "/api/lessons") return send(200, JSON.stringify({ lessons: LESSONS, note: HOW_TO_READ }));
   if (url.pathname === "/api/list") return send(200, JSON.stringify({ symbols: symbolList(), functions: functionList() }));
   if (url.pathname === "/api/fn") {
