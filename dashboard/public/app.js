@@ -242,6 +242,7 @@ document.addEventListener("mouseover", (e) => {
     ${fe ? stat(I.today, "Days that reached +1%", num(fe.daysOver1Pct, 0) + "%", `Days that reached +2%: ${num(fe.daysOver2Pct, 0)}%`) : ""}
     ${fe ? stat(I.warn, "Worst day so far", `<span class="neg">${pct(fe.worstPct, 1)}</span>`, `Deepest drop from a peak ${num(fe.maxDrawdownPct, 0)}%`) : ""}
   </div>
+  ${Signs.swingList()}
   ${Signs.trust()}
   ${F.today?.call ? `<div class="note-box" style="border-left-color:${F.today.call === "trade" ? "var(--gain)" : "var(--loss)"};background:${F.today.call === "trade" ? "var(--gainbg)" : "var(--lossbg)"}"><b>${F.today.call === "trade" ? "Tonight looks worth trading." : "Tonight, stay in cash."}</b> The top five are expected to open about ${pct(F.today.exp5, 2)} higher, and the bot only trades when that is at least ${pct(F.today.gatePct, 1)}. The whole market is expected to open ${pct(F.today.expectedMarketGap, 2)}. <b>Do not trade on this with real money:</b> at real prices and after costs, overnight trading left almost nothing.</div>` : ""}
   <h2>Stocks most likely to open higher</h2>

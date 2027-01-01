@@ -134,6 +134,9 @@ steps.push({ name: "Monthly lists", ok: month.code === 0, detail: /monthly lists
 // whether the market itself is falling: shown and recorded only, nothing is bought or sold on it
 const brake = await run(["-u", "-W", "ignore", "-m", "quant.brake"], process.platform === "win32" ? "python" : "python3", { PYTHONPATH: path.resolve("research_py"), PYTHONIOENCODING: "utf-8" });
 steps.push({ name: "Market brake", ok: brake.code === 0, detail: /market brake .*/.exec(brake.out)?.[0] ?? lastLine(brake.out) });
+// shares that broke out today, for holding for weeks
+const swings = await run(["src/terminal/swinglist.ts"]);
+steps.push({ name: "Swing list", ok: swings.code === 0, detail: /swing list .*/.exec(swings.out)?.[0] ?? lastLine(swings.out) });
 progress("opening list");
 const opening = await run(["-u", "-W", "ignore", "-m", "quant.opening"], process.platform === "win32" ? "python" : "python3", { PYTHONPATH: path.resolve("research_py"), PYTHONIOENCODING: "utf-8" });
 steps.push({ name: "Opening list", ok: opening.code === 0, detail: lastLine(opening.out) });

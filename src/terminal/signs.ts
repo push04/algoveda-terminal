@@ -5,6 +5,7 @@ import path from "node:path";
 import { atTurn, nextSession } from "../strategies/guarded.js";
 import { BENCH, bars, readJson } from "./market.js";
 import { alike } from "./risk.js";
+import { LIST, PART, type SwingList } from "./swinglist.js";
 import { col, f, need, table, text, type Fn } from "./kit.js";
 
 const kept = new Map<string, { at: number; value: unknown }>();
@@ -127,6 +128,20 @@ export const SIGNS: Fn[] = [
     },
   },
   {
+    code: "SETUPS", aliases: ["SWINGLIST"], usage: "SETUPS  or  SETUPS 500000", help: "Shares that broke out to a new high today after a calm spell, for holding for weeks: where to sell and how many to buy",
+    run: ({ args }) => {
+      const l = cached<SwingList>(LIST), capital = Number(args[0] ?? 500000);
+      if (!l) throw new Error("No swing list yet. The evening run makes it.");
+      if (!(capital > 0)) throw new Error("Give your capital in rupees, for example SETUPS 500000");
+      return { title: "Swing list", asOf: l.asOf, source: "stored prices, the 400 most traded shares", blocks: [
+        text(l.brake ? "The market brake is on. The tested rule buys none of these now: it waits until the brake comes off. Read the list, do not buy it." : l.brake === null ? "There is no brake reading for this day, so the tested rule would not buy." : "The market brake is off, so the tested rule may buy these at the next opening, best first, until it holds ten."),
+        table([col("symbol", "Share", "sym"), col("close", "Close"), col("swing", "Usual month's swing", "pct"), col("sellAt", "Sell if it closes under"), col("room", "That far below", "pct"), col("qty", "Shares to buy", "int"), col("lose", "Lost if sold there, Rs", "int")],
+          l.rows.map((r) => { const qty = Math.floor((capital * PART) / r.close); return { ...r, room: -r.room, qty, lose: qty * (r.close - r.sellAt) }; }), `Broke out on ${l.asOf}, best first`),
+        text(`Sizes are for Rs ${Math.round(capital).toLocaleString("en-IN")}, 7% in each share. The selling level is counted from the best close since buying, so it moves up with the share and the sale is at the next opening. In testing about 46 trades in 100 made money: the gains come from a few shares held for months, so selling winners early breaks the rule. A share can open far below the level.`),
+      ] };
+    },
+  },
+  {
     code: "SWING", aliases: ["STOP"], usage: "TCS SWING  or  TCS SWING 5", help: "How far a share usually swings in a month, and how often a stop at your distance is hit by ordinary movement", symbol: true,
     run: ({ symbol, args }) => {
       const s = need(symbol), w = swings(), month = w?.month[s];
@@ -149,6 +164,6 @@ export const SIGNS: Fn[] = [
 /** For the front page, Tonight and the order form. */
 export function signs() {
   const w = swings();
-  return { confidence: confidence(), buyDays: buyDays(), swings: w && { asOf: w.asOf, hits: w.hits, month: w.month }, brake: readJson<{ asOf: string; brake: boolean; since: string; over100: number }>("signals/brake.json"),
+  return { confidence: confidence(), buyDays: buyDays(), swingList: cached<SwingList>(LIST), swings: w && { asOf: w.asOf, hits: w.hits, month: w.month }, brake: readJson<{ asOf: string; brake: boolean; since: string; over100: number }>("signals/brake.json"),
     broken: linksNow().filter((l) => l.state === "broken").map((l) => `${l.name} with ${l.to}`) };
 }

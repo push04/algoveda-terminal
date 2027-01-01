@@ -6,7 +6,7 @@ import { closes } from "../indicators.js";
 import { num, perSymbol, rebalanceDays } from "./common.js";
 import { GOLD } from "./shield.js";
 
-const FUND = /BEES|ETF|GOLD\d|^GOLD|SILVER|LIQUID|NIFTY|SENSEX|^N100$|^M50$|^M100$|GILT|JUNIOR|SHARIAH|CPSE/;
+export const FUND = /BEES|ETF|GOLD\d|^GOLD|SILVER|LIQUID|NIFTY|SENSEX|^N100$|^M50$|^M100$|GILT|JUNIOR|SHARIAH|CPSE/;
 
 /** The brake as quant.brake recorded it on that evening, or on one of the few days before; undefined when there is no record. */
 export function brakeOn(date: string, rows: [string, boolean][]): boolean | undefined {
@@ -41,7 +41,7 @@ export function atTurn(date: string, shut: Set<string>): boolean {
 }
 
 /** Place among the rest, 0 to 1, higher value higher place. */
-function places(values: number[]): number[] {
+export function places(values: number[]): number[] {
   const order = values.map((_, i) => i).sort((a, b) => values[a] - values[b]);
   const out = new Array<number>(values.length);
   order.forEach((i, k) => { out[i] = k / Math.max(1, values.length - 1); });

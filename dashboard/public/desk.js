@@ -108,7 +108,18 @@ const Signs = (() => {
       <table><tr><th>Share</th><th>Usual swing in a month</th><th>A ${typed}% stop is reached by ordinary movement</th><th>A stop with room</th></tr>${rows.sort((a, b) => w.month[b] - w.month[a]).map((s) => `<tr><td class="sym">${esc(s)}</td><td>${num(w.month[s], 1)}%</td><td class="${hit(typed, w.month[s], w.hits) > 50 ? "neg" : ""}">${Math.round(hit(typed, w.month[s], w.hits))} months in 100</td><td>${Math.round(w.month[s] * 1.5)}% down</td></tr>`).join("")}</table>
       <p class="hint">Worked out each evening from the share's own last 60 sessions, prices to ${esc(w.asOf)}. Type a stop-loss above to change the third column. A wider stop is hit less often but loses more each time, so it goes with fewer shares. This only informs: it changes none of your settings.</p></details>`;
   }
+  /** Shares that broke out today, for holding for weeks. */
+  function swingList() {
+    const l = now?.swingList;
+    if (!l) return "";
+    const rows = l.rows.slice(0, 10).map((r) => `<tr><td class="sym">${esc(r.symbol)}</td><td>${num(r.close)}</td><td>${num(r.swing, 1)}%</td><td>${num(r.sellAt)} <span class="mute">(${num(r.room, 0)}% down)</span></td></tr>`).join("");
+    return `<h2>Swing list: shares to hold for weeks</h2>
+      <p class="hint">Shares that closed at a new 50-day high on ${esc(l.asOf)} after a calm spell, best first. The rule buys at the next opening, holds ten at most with 7% of the money in each, and sells when a share closes under the level. The level moves up with the share's best close.</p>
+      ${l.brake !== false ? `<div class="note-box bad"><b>${l.brake ? "The market brake is on: the rule buys none of these now." : "No brake reading for this day: the rule buys none of these."}</b> The list is for reading only.</div>` : ""}
+      <div class="card">${rows ? `<table><tr><th>Share</th><th>Close</th><th>Usual swing in a month</th><th>Sell if it closes under</th></tr>${rows}</table>` : '<div class="empty">No share broke out today.</div>'}</div>
+      <p class="hint">In testing fewer than half of the trades made money, and the worst fall was about 20%. Type SETUPS and your capital in the Terminal for the number of shares.</p>`;
+  }
   load();
   setInterval(load, 10 * 60_000);
-  return { trust: (c) => trust(c ?? now?.confidence), buyDays: (b) => buyDays(b ?? now?.buyDays), stops, now: () => now };
+  return { trust: (c) => trust(c ?? now?.confidence), buyDays: (b) => buyDays(b ?? now?.buyDays), stops, swingList, now: () => now };
 })();

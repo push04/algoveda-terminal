@@ -7,6 +7,7 @@ import { factorRank } from "./factor_rank.js";
 import { nseMomentum } from "./nse_momentum.js";
 import { shield } from "./shield.js";
 import { guarded } from "./guarded.js";
+import { swing } from "./swing.js";
 
 const bool = (p: Params, k: string) => p[k] === true || p[k] === "true" || p[k] === 1;
 
@@ -320,7 +321,7 @@ const buyHold: StrategyDef = {
 };
 
 export const STRATEGIES: Record<string, StrategyDef> = Object.fromEntries(
-  [smaCross, rsiReversion, donchian, supertrendStrat, bollingerReversion, macdAdx, momentumRotation, trendEnsemble, factorRank, nseMomentum, shield, guarded, mlScores, buyHold].map((s) => [s.name, s]),
+  [smaCross, rsiReversion, donchian, supertrendStrat, bollingerReversion, macdAdx, momentumRotation, trendEnsemble, factorRank, nseMomentum, shield, guarded, swing, mlScores, buyHold].map((s) => [s.name, s]),
 );
 
 STRATEGIES.adaptive = buildAdaptive((n) => getStrategy(n));
