@@ -108,6 +108,7 @@ const HI = {
   "Momentum stock picker": "मोमेंटम स्टॉक चयन",
   "Stocks, gold and cash mix": "शेयर, सोना और नक़द",
   "Low-loss mix": "कम नुक़सान वाला मिश्रण",
+  "Risers, gold and market brake": "चढ़ते शेयर, सोना और बाज़ार ब्रेक",
   "Small-gain seller": "छोटे मुनाफ़े पर बेचने वाली",
   "Four-day split picker": "चार हिस्सों वाला चयन",
   "Weekly GPU model": "साप्ताहिक GPU मॉडल",

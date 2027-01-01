@@ -84,7 +84,7 @@ function load(a: ParsedArgs): { universe: Universe; bench?: Bar[] } {
   if (!universe.size) throw new Error("No usable symbols loaded (need >= 60 bars each).");
   // the gold fund joins only for the strategy that holds it
   const wants = a.cmd === "paper" && a.positional[0] !== "init" ? loadSession(a.positional[1] ?? "default").strategy : flag(a, "strategy");
-  if (wants === "shield") {
+  if (wants === "shield" || wants === "guarded") {
     const gold = goldBars();
     if (!gold) throw new Error("No gold fund prices. Run: npm run bot -- history gold");
     // no further than the share prices, or the last day would hold gold and no shares
